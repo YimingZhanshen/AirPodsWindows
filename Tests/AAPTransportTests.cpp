@@ -545,7 +545,6 @@ private slots:
         QTest::newRow("settings") << 0x0009 << 11;
         QTest::newRow("audio-source") << 0x000E << 13;
         QTest::newRow("notification-mask") << 0x000F << 10;
-        QTest::newRow("head-tracking-command") << 0x0017 << 28;
         QTest::newRow("stem-event") << 0x0019 << 8;
         QTest::newRow("device-information") << 0x001D << 11;
         QTest::newRow("cloud-key-request") << 0x0030 << 8;
@@ -617,6 +616,27 @@ private slots:
 
         sensor.resize(69);
         QCOMPARE(AAPMessage::Validate(sensor), AAPMessage::ValidationResult::TruncatedAap);
+    }
+
+    // 0x17 commands carry their payload length at bytes 10-11 instead of a fixed floor: the
+    // 27-byte sensor-stream start/stop frames are legal, while a frame that declares more
+    // payload than it carries (and any truncated frame) must still be rejected.
+    void HeadTrackingCommandFramesValidateDeclaredPayload()
+    {
+        using Core::AAP::AAPMessage;
+        namespace Packets = Core::AAP::Packets;
+        QCOMPARE(
+            AAPMessage::Validate(Packets::StartHeadTracking), AAPMessage::ValidationResult::Valid);
+        QCOMPARE(
+            AAPMessage::Validate(Packets::StopHeadTracking), AAPMessage::ValidationResult::Valid);
+
+        auto truncated = Packets::StartHeadTracking;
+        truncated.pop_back();
+        QCOMPARE(AAPMessage::Validate(truncated), AAPMessage::ValidationResult::TruncatedAap);
+
+        auto overdeclared = Packets::StartHeadTracking;
+        overdeclared[10] = 0x10;
+        QCOMPARE(AAPMessage::Validate(overdeclared), AAPMessage::ValidationResult::TruncatedAap);
     }
 
     void AttRecordsEnforceKnownOpcodesAndMinimumLengths_data()
