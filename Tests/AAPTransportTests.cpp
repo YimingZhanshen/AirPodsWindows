@@ -637,6 +637,10 @@ private slots:
         auto overdeclared = Packets::StartHeadTracking;
         overdeclared[10] = 0x10;
         QCOMPARE(AAPMessage::Validate(overdeclared), AAPMessage::ValidationResult::TruncatedAap);
+
+        auto underdeclared = Packets::StartHeadTracking;
+        underdeclared[10] = 0x0E; // declare less payload than any legal command carries
+        QCOMPARE(AAPMessage::Validate(underdeclared), AAPMessage::ValidationResult::TruncatedAap);
     }
 
     void AttRecordsEnforceKnownOpcodesAndMinimumLengths_data()

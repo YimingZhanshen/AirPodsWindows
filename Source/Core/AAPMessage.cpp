@@ -134,17 +134,22 @@ AAPMessage::ValidationResult AAPMessage::Validate(std::span<const uint8_t> recor
     case 0x000F: // Notification subscription mask.
         minimumSize = 10;
         break;
-    case 0x0017: // Head tracking/sensor commands declare their payload length at bytes 10-11
-                 // (after the 12-byte prefix); a legal command need not reach 28 bytes.
+    case 0x0017: // Head tracking/sensor commands carry a declared payload length at bytes
+                 // 10-11. The smallest legal command (the 27-byte DEVMOTION6 start/stop)
+                 // carries 15 payload bytes, so a smaller declaration is truncated.
                  // Identified sensor records are >=70 bytes.
-        minimumSize = 12;
+        minimumSize = 27;
         if (record.size() >= 12 && record[11] == 0x00 && (record[10] == 0x44 || record[10] == 0x45))
         {
             minimumSize = 70;
         }
         else if (record.size() >= 12) {
-            minimumSize =
-                12 + static_cast<size_t>(record[10]) + (static_cast<size_t>(record[11]) << 8);
+            const auto declaredPayload =
+                static_cast<size_t>(record[10]) | (static_cast<size_t>(record[11]) << 8);
+            if (declaredPayload < 15) {
+                return ValidationResult::TruncatedAap;
+            }
+            minimumSize = 12 + declaredPayload;
         }
         break;
     case 0x001A: // Rename: fixed prefix, then the declared name length.
