@@ -274,14 +274,16 @@ private:
     mutable std::atomic<AttPathState> _attPathState{AttPathState::Unknown};
     mutable std::atomic<int64_t> _attProbeDeadlineMs{0};
     struct AttReadOwner {
-        uint64_t generation{0};
+        AAPAttempt attempt;
         uint64_t requestId{0};
         bool probe{false};
         std::chrono::steady_clock::time_point expiresAt{};
+        uint64_t token{0};
     };
     mutable std::mutex _attReadMutex;
     mutable std::condition_variable_any _attReadCondition;
     mutable std::optional<AttReadOwner> _attReadOwner;
+    uint64_t _nextAttReadToken{0};
 
     // Handshake and feature flags are only acknowledged by the device when its ACK record
     // has actually been read. Both start false for every attempt and are never inferred
@@ -381,8 +383,8 @@ private:
     // ATT path (blueprint 0.3): probe once after the handshake and route ATT
     // frames received on the AAP pipe.
     void StartAttProbe(const std::shared_ptr<AAPTransport> &transport, std::stop_token stopToken);
-    bool AcquireAttRead(uint64_t generation, uint64_t requestId, std::stop_token stopToken);
-    void ReleaseAttRead();
+    uint64_t AcquireAttRead(AAPAttempt attempt, uint64_t requestId, std::stop_token stopToken);
+    void ReleaseAttRead(std::optional<uint64_t> token = std::nullopt);
     std::chrono::steady_clock::time_point AttNow() const;
     void ProcessAttFrame(
         const std::vector<uint8_t> &packet, AAPAttempt attempt, const Callbacks &callbacks);

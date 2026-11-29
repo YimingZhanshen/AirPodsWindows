@@ -1179,22 +1179,242 @@ private slots:
         manager._commandBroker->EndSession();
     }
 
-    void ImmediateAttProbeResponseStaysConfirmed()
+    void UnsolicitedAttReadResponseIsDropped()
+    {
+        Core::AAP::Manager manager;
+        manager._attempt = Core::AAP::AAPAttempt{1, 30};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(30);
+        int changes = 0;
+        Core::AAP::Callbacks callbacks;
+        callbacks.onAttProbeResult = [&](Core::AAP::AttPathState, const Core::AAP::AAPAttempt &) {
+            ++changes;
+        };
+        callbacks.onLoudSoundReductionChanged = [&](Core::AAP::LoudSoundReductionState,
+                                                    const Core::AAP::AAPAttempt &) { ++changes; };
+
+        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, callbacks);
+        QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Unknown);
+        QVERIFY(!manager.GetLoudSoundReductionState().has_value());
+        QCOMPARE(changes, 0);
+        manager._connected = false;
+        manager._commandBroker->EndSession();
+    }
+
+    void ExpiredAttProbeResponseIsDropped()
+    {
+        Core::AAP::Manager manager;
+        AAPTestSupport::ManualClock clock;
+        manager._attNowForTest = [&clock] { return clock.Now(); };
+        auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+        QVERIFY(transport->Connect(1, {}));
+        manager._transport.store(transport);
+        manager._attempt = Core::AAP::AAPAttempt{1, 31};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(31);
+        manager.StartAttProbe(transport, {});
+        clock.Advance(500ms);
+
+        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, Core::AAP::Callbacks{});
+        QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Unconfirmed);
+        QVERIFY(!manager.GetLoudSoundReductionState().has_value());
+        manager._connected = false;
+        manager._transport.store(nullptr);
+        manager._commandBroker->EndSession();
+    }
+
+    void ExpiredAttReadResponseDoesNotSettleFlight()
+    {
+        Core::AAP::Manager manager;
+        AAPTestSupport::ManualClock clock;
+        manager._attNowForTest = [&clock] { return clock.Now(); };
+        auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+        QVERIFY(transport->Connect(1, {}));
+        manager._transport.store(transport);
+        manager._attempt = Core::AAP::AAPAttempt{1, 34};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(34);
+        manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
+        std::atomic<int> settlements{0};
+        Core::AAP::Callbacks callbacks;
+        callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &,
+                                         const Core::AAP::AAPAttempt &) { ++settlements; };
+        manager.SetCallbacks(std::move(callbacks));
+        const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
+        QVERIFY(manager.SubmitCommand(command).accepted);
+        QVERIFY(transport->WaitForRecordCount(2, std::chrono::seconds{1}));
+        clock.Advance(2s);
+
+        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, {});
+        QVERIFY(manager.HasPendingCommand(command.kind));
+        QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
+        QVERIFY(!manager.GetLoudSoundReductionState().has_value());
+        QCOMPARE(settlements.load(), 0);
+        manager._connected = false;
+        manager._transport.store(nullptr);
+        manager._commandBroker->EndSession();
+        // The session loss settles the still-pending flight on the broker worker; wait for it
+        // so the callback capture cannot outlive this scope.
+        QTRY_COMPARE(settlements.load(), 1);
+    }
+
+    void ForeignAttErrorResponseIsDropped()
     {
         Core::AAP::Manager manager;
         auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+        QVERIFY(transport->Connect(1, {}));
+        manager._transport.store(transport);
+        manager._attempt = Core::AAP::AAPAttempt{1, 32};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(32);
+        manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
+        std::atomic<int> settlements{0};
+        std::atomic<int> unconfirmed{0};
+        Core::AAP::Callbacks callbacks;
+        callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
+                                         const Core::AAP::AAPAttempt &) {
+            ++settlements;
+            if (outcome.settlement == Core::AAP::AAPCommandSettlement::AppliedUnconfirmed) {
+                ++unconfirmed;
+            }
+        };
+        manager.SetCallbacks(std::move(callbacks));
+        const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
+        QVERIFY(manager.SubmitCommand(command).accepted);
+        QVERIFY(transport->WaitForRecordCount(2, std::chrono::seconds{1}));
+        QVERIFY(manager.HasPendingCommand(command.kind));
+
+        manager.ProcessAttFrame({0x01, 0x12, 0x1B, 0x00, 0x0A}, manager._attempt, {});
+        manager.ProcessAttFrame({0x01, 0x0A, 0x2A, 0x00, 0x0A}, manager._attempt, {});
+        QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Confirmed);
+        QCOMPARE(
+            manager.CommandMode(command.kind, command.value), Core::AAP::AAPConfirmMode::Readback);
+        QVERIFY(manager.HasPendingCommand(command.kind));
+        QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
+        QCOMPARE(settlements.load(), 0);
+
+        manager.ProcessAttFrame({0x01, 0x0A, 0x1B, 0x00, 0x0A}, manager._attempt, {});
+        QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Confirmed);
+        QCOMPARE(
+            manager.CommandMode(command.kind, command.value),
+            Core::AAP::AAPConfirmMode::Unverifiable);
+        // Withdrawing evidence wakes the broker worker, which settles the flight asynchronously:
+        // wait for that settle instead of racing it.
+        QTRY_COMPARE(settlements.load(), 1);
+        QCOMPARE(unconfirmed.load(), 1);
+        QVERIFY(!manager.HasPendingCommand(command.kind));
+        QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
+        manager._connected = false;
+        manager._transport.store(nullptr);
+        manager._commandBroker->EndSession();
+    }
+
+    void StaleAttReadReleaseDoesNotClearSuccessor()
+    {
+        class FailingReadTransport : public AAPTestSupport::FakeTransport
+        {
+        public:
+            explicit FailingReadTransport(AAPTestSupport::AtomicGate &readSend)
+                : _readSend{readSend}
+            {
+            }
+
+            bool Send(std::span<const uint8_t> data, std::stop_token stop) override
+            {
+                if (++_sends == 2) {
+                    _readSend.Wait(AAPTestSupport::kRendezvousTimeout);
+                    return false;
+                }
+                return FakeTransport::Send(data, stop);
+            }
+
+        private:
+            AAPTestSupport::AtomicGate &_readSend;
+            size_t _sends{0};
+        };
+
+        Core::AAP::Manager manager;
+        AAPTestSupport::ManualClock clock;
+        manager._attNowForTest = [&clock] { return clock.Now(); };
+        AAPTestSupport::AtomicGate readSend;
+        AAPTestSupport::ScopedUnblock releaseGuard{readSend};
+        auto transport = std::make_shared<FailingReadTransport>(readSend);
+        QVERIFY(transport->Connect(1, {}));
+        manager._transport.store(transport);
+        manager._attempt = Core::AAP::AAPAttempt{1, 33};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(33);
+        manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
+        auto result = std::async(std::launch::async, [&] {
+            Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
+            command.requestId = 1;
+            return manager.SendCommand(command, manager._attempt.generation, {});
+        });
+        QVERIFY(readSend.WaitForWaiter(std::chrono::seconds{1}));
+        clock.Advance(2s);
+        const auto successor = manager.AcquireAttRead(manager._attempt, 99, {});
+        QVERIFY(successor != 0);
+        readSend.Open();
+        QVERIFY(result.get());
+        {
+            std::lock_guard lock{manager._attReadMutex};
+            QVERIFY(manager._attReadOwner.has_value());
+            QCOMPARE(manager._attReadOwner->token, successor);
+        }
+
+        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, Core::AAP::Callbacks{});
+        QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Confirmed);
+        QCOMPARE(
+            manager.GetLoudSoundReductionState(), std::optional<Core::AAP::LoudSoundReductionState>{
+                                                      Core::AAP::LoudSoundReductionState::Enabled});
+        manager._connected = false;
+        manager._transport.store(nullptr);
+        manager._commandBroker->EndSession();
+    }
+
+    void ImmediateAttProbeResponseStaysConfirmed()
+    {
+        class RespondingTransport : public AAPTestSupport::FakeTransport
+        {
+        public:
+            explicit RespondingTransport(std::function<void()> onSend) : _onSend{std::move(onSend)}
+            {
+            }
+
+            bool Send(std::span<const uint8_t> data, std::stop_token stop) override
+            {
+                const bool sent = FakeTransport::Send(data, stop);
+                if (sent) {
+                    _onSend();
+                }
+                return sent;
+            }
+
+        private:
+            std::function<void()> _onSend;
+        };
+
+        Core::AAP::Manager manager;
+        Core::AAP::Callbacks callbacks;
+        auto transport = std::make_shared<RespondingTransport>(
+            [&] { manager.ProcessAttFrame({0x0B, 0x00}, manager._attempt, callbacks); });
         QVERIFY(transport->Connect(1, {}));
         manager._transport.store(transport);
         manager._attempt = Core::AAP::AAPAttempt{1, 21};
         manager._connected = true;
         manager._commandBroker->BeginSession(21);
         manager.StartAttProbe(transport, {});
-        // Pending was published before the write, so an answer that lands while the probe
-        // window is open confirms the path and is never downgraded back to Pending.
-        manager.ProcessAttFrame({0x0B, 0x00}, manager._attempt, Core::AAP::Callbacks{});
         QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Confirmed);
-        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, Core::AAP::Callbacks{});
+        QCOMPARE(
+            manager.GetLoudSoundReductionState(),
+            std::optional<Core::AAP::LoudSoundReductionState>{
+                Core::AAP::LoudSoundReductionState::Disabled});
+        manager.ProcessAttFrame({0x0B, 0x01}, manager._attempt, callbacks);
         QCOMPARE(manager.GetAttPathState(), Core::AAP::AttPathState::Confirmed);
+        QCOMPARE(
+            manager.GetLoudSoundReductionState(),
+            std::optional<Core::AAP::LoudSoundReductionState>{
+                Core::AAP::LoudSoundReductionState::Disabled});
         manager._connected = false;
         manager._transport.store(nullptr);
         manager._commandBroker->EndSession();
@@ -1258,7 +1478,7 @@ private slots:
         QVERIFY(manager.SubmitCommand({Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01})
                     .accepted);
         QVERIFY(transport->WaitForRecordCount(2, std::chrono::seconds{1}));
-        manager.ProcessAttFrame({0x01, 0x0A, 0x1B, 0x00, 0x0A}, manager._attempt, callbacks);
+        manager.ProcessAttFrame({0x01, 0x0A, 0x1B, 0x00, 0x0A}, manager._attempt, {});
         auto future = settled.get_future();
         QVERIFY(future.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
         const auto outcome = future.get();

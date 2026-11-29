@@ -887,19 +887,20 @@ bool Manager::HasPendingCommand(AAPCommandKind kind) const
 void Manager::RefreshCommand(AAPCommandKind kind)
 {
     std::shared_ptr<AAPTransport> transport;
-    uint64_t generation{0};
+    AAPAttempt attempt;
     {
         std::lock_guard lock{_mutex};
         if (!_connected || _disconnecting) {
             return;
         }
         transport = _transport.load();
-        generation = _attempt.generation;
+        attempt = _attempt;
     }
     if (kind == AAPCommandKind::SetLoudSoundReduction) {
-        if (AcquireAttRead(generation, 0, {})) {
+        const auto readToken = AcquireAttRead(attempt, 0, {});
+        if (readToken != 0) {
             if (!SendPacket(transport, Att::BuildReadRequest(Att::kLoudSoundReductionHandle), {})) {
-                ReleaseAttRead();
+                ReleaseAttRead(readToken);
             }
             // The response releases the owner and is treated as baseline evidence.
         }
@@ -1005,11 +1006,12 @@ bool Manager::SendCommand(const AAPCommand &command, uint64_t generation, std::s
         // The write has no response. A read in the same serial slot supplies the readback; failure
         // to issue that read is not proof that the already-written value was rejected. The startup
         // probe and this read share one pending-ATT owner so responses cannot confirm each other.
-        if (AcquireAttRead(generation, command.requestId, stopToken)) {
+        const auto readToken = AcquireAttRead(attempt, command.requestId, stopToken);
+        if (readToken != 0) {
             if (!SendPacketForAttempt(
                     attempt, Att::BuildReadRequest(Att::kLoudSoundReductionHandle), stopToken))
             {
-                ReleaseAttRead();
+                ReleaseAttRead(readToken);
             }
         }
     }
@@ -1229,27 +1231,29 @@ AttPathState Manager::GetAttPathState() const
     return state;
 }
 
-bool Manager::AcquireAttRead(uint64_t generation, uint64_t requestId, std::stop_token stopToken)
+uint64_t Manager::AcquireAttRead(AAPAttempt attempt, uint64_t requestId, std::stop_token stopToken)
 {
     std::unique_lock<std::mutex> lock{_attReadMutex};
     while (_attReadOwner && !stopToken.stop_requested()) {
-        if (_attReadOwner->generation != generation || _disconnecting) {
-            return false;
+        if (_attReadOwner->attempt.address != attempt.address ||
+            _attReadOwner->attempt.generation != attempt.generation || _disconnecting)
+        {
+            return 0;
         }
-        const auto nowMs =
-            std::chrono::duration_cast<std::chrono::milliseconds>(AttNow().time_since_epoch())
-                .count();
-        if (_attReadOwner->probe || AttNow() >= _attReadOwner->expiresAt) {
-            if (_attReadOwner->probe && nowMs < _attProbeDeadlineMs.load()) {
+        const auto now = AttNow();
+        if (_attReadOwner->probe || now >= _attReadOwner->expiresAt) {
+            if (_attReadOwner->probe && now < _attReadOwner->expiresAt) {
                 _attReadCondition.wait_for(lock, std::chrono::milliseconds{10});
                 continue;
             }
             if (!_attReadOwner->probe) {
+                // The previous read never answered. Hide that behind Unverifiable, but hand this
+                // caller a fresh reservation (break) instead of refusing the read outright.
                 _commandBroker->SetConfirmMode(
                     AAPCommandKind::SetLoudSoundReduction, AAPConfirmMode::Unverifiable);
                 _attReadOwner.reset();
                 _attReadCondition.notify_all();
-                return false;
+                break;
             }
             _attPathState.store(AttPathState::Unconfirmed);
             _attReadOwner.reset();
@@ -1259,17 +1263,24 @@ bool Manager::AcquireAttRead(uint64_t generation, uint64_t requestId, std::stop_
         _attReadCondition.wait_for(lock, std::chrono::milliseconds{10});
     }
     if (stopToken.stop_requested() || _disconnecting || _attReadOwner) {
-        return false;
+        return 0;
     }
-    _attReadOwner = AttReadOwner{generation, requestId, false, AttNow() + std::chrono::seconds{2}};
-    return true;
+    do {
+        ++_nextAttReadToken;
+    } while (_nextAttReadToken == 0);
+    const auto token = _nextAttReadToken;
+    _attReadOwner =
+        AttReadOwner{attempt, requestId, false, AttNow() + std::chrono::seconds{2}, token};
+    return token;
 }
 
-void Manager::ReleaseAttRead()
+void Manager::ReleaseAttRead(std::optional<uint64_t> token)
 {
     std::lock_guard lock{_attReadMutex};
-    _attReadOwner.reset();
-    _attReadCondition.notify_all();
+    if (_attReadOwner && (!token || _attReadOwner->token == *token)) {
+        _attReadOwner.reset();
+        _attReadCondition.notify_all();
+    }
 }
 
 std::chrono::steady_clock::time_point Manager::AttNow() const
@@ -1284,27 +1295,39 @@ void Manager::StartAttProbe(
     // (even an error response) proves the firmware accepts ATT on this pipe;
     // no answer within the window marks the path unconfirmed. Never retried.
     auto packet = Att::BuildReadRequest(Att::kLoudSoundReductionHandle);
+    AAPAttempt attempt;
+    {
+        std::lock_guard lock{_mutex};
+        attempt = _attempt;
+    }
+    const auto now = AttNow();
+    const auto expiresAt = now + std::chrono::milliseconds{500};
     const auto nowMs =
-        std::chrono::duration_cast<std::chrono::milliseconds>(AttNow().time_since_epoch()).count();
+        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
     _attProbeDeadlineMs.store(nowMs + 500);
+    uint64_t token{0};
     {
         std::lock_guard lock{_attReadMutex};
-        _attReadOwner = AttReadOwner{_attempt.generation, 0, true};
+        do {
+            ++_nextAttReadToken;
+        } while (_nextAttReadToken == 0);
+        token = _nextAttReadToken;
+        _attReadOwner = AttReadOwner{attempt, 0, true, expiresAt, token};
     }
     // Pending is published before the write: a device that answers immediately confirms the
     // path while SendPacket is still on the stack, and only the failure path below may
     // downgrade it to Unconfirmed.
     _attPathState.store(AttPathState::Pending);
     if (!SendPacket(transport, packet, stopToken)) {
-        ReleaseAttRead();
+        ReleaseAttRead(token);
         _attPathState.store(AttPathState::Unconfirmed);
         Diagnostics::Recorder::Instance().RecordForAttempt(
-            _attempt.generation, Diagnostics::Step::AttProbe, false, "send failed");
+            attempt.generation, Diagnostics::Step::AttProbe, false, "send failed");
         return;
     }
 
     Diagnostics::Recorder::Instance().RecordPendingForAttempt(
-        _attempt.generation, Diagnostics::Step::AttProbe, "probe sent, waiting up to 500ms");
+        attempt.generation, Diagnostics::Step::AttProbe, "probe sent, waiting up to 500ms");
     LOG(Info, "AAP: Sent ATT probe (read handle 0x{:02X}), waiting up to 500ms",
         Att::kLoudSoundReductionHandle);
 }
@@ -1319,15 +1342,27 @@ void Manager::ProcessAttFrame(
         return;
     }
 
-    // Read response (0x0B): we only ever issue one kind of read — handle 0x1B —
-    // so the value belongs to loud sound reduction.
-    if (Att::IsReadResponse(packet)) {
-        AttReadOwner owner;
+    const auto takeOwner = [&](std::optional<uint16_t> handle) -> std::optional<AttReadOwner> {
+        std::lock_guard lock{_attReadMutex};
+        if (!_attReadOwner || _attReadOwner->attempt.address != attempt.address ||
+            _attReadOwner->attempt.generation != attempt.generation ||
+            AttNow() >= _attReadOwner->expiresAt ||
+            (handle && *handle != Att::kLoudSoundReductionHandle))
         {
-            std::lock_guard lock{_attReadMutex};
-            owner = _attReadOwner.value_or(AttReadOwner{});
-            _attReadOwner.reset();
-            _attReadCondition.notify_all();
+            return std::nullopt;
+        }
+        auto owner = *_attReadOwner;
+        _attReadOwner.reset();
+        _attReadCondition.notify_all();
+        return owner;
+    };
+
+    // Read response (0x0B): we only ever issue one kind of read — handle 0x1B —
+    // so the value belongs to loud sound reduction only while that read is pending.
+    if (Att::IsReadResponse(packet)) {
+        const auto owner = takeOwner(std::nullopt);
+        if (!owner) {
+            return;
         }
         auto previous = _attPathState.exchange(AttPathState::Confirmed);
         _commandBroker->SetConfirmMode(
@@ -1352,11 +1387,13 @@ void Manager::ProcessAttFrame(
                 const AAPCommand command{
                     AAPCommandKind::SetLoudSoundReduction,
                     static_cast<uint32_t>(Helper::ToUnderlying(*state))};
-                if (owner.probe || owner.requestId == 0 || owner.generation != attempt.generation) {
+                if (owner->probe || owner->requestId == 0 ||
+                    owner->attempt.generation != attempt.generation)
+                {
                     _commandBroker->OnObserved(command, attempt.generation);
                 }
                 else {
-                    _commandBroker->OnEcho(command, attempt.generation, owner.requestId);
+                    _commandBroker->OnEcho(command, attempt.generation, owner->requestId);
                 }
                 {
                     std::lock_guard<std::mutex> lock{_mutex};
@@ -1370,10 +1407,16 @@ void Manager::ProcessAttFrame(
         return;
     }
 
-    // Error response (0x01): the ATT stack answered, so the path itself is
-    // alive even though the value is unavailable.
+    // Error response (0x01): only the pending read's opcode and handle can prove that the ATT
+    // stack answered this reservation. Unrelated errors are dropped without consuming it.
     if (Att::IsErrorResponse(packet)) {
-        ReleaseAttRead();
+        const auto error = Att::ParseErrorResponse(packet);
+        if (!error || error->requestOpcode != Att::kOpcodeReadRequest) {
+            return;
+        }
+        if (!takeOwner(error->handle)) {
+            return;
+        }
         auto previous = _attPathState.exchange(AttPathState::Confirmed);
         _commandBroker->SetConfirmMode(
             AAPCommandKind::SetLoudSoundReduction, AAPConfirmMode::Unverifiable);
@@ -2305,11 +2348,11 @@ AttPathState Manager::GetAttPathState() const
     return AttPathState::Unconfirmed;
 }
 void Manager::StartAttProbe(const std::shared_ptr<AAPTransport> &, std::stop_token) {}
-bool Manager::AcquireAttRead(uint64_t, uint64_t, std::stop_token)
+uint64_t Manager::AcquireAttRead(AAPAttempt, uint64_t, std::stop_token)
 {
-    return false;
+    return 0;
 }
-void Manager::ReleaseAttRead() {}
+void Manager::ReleaseAttRead(std::optional<uint64_t>) {}
 bool Manager::IsCurrentAttempt(AAPAttempt) const
 {
     return false;
