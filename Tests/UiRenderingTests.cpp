@@ -28,6 +28,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSlider>
+#include <QStackedWidget>
 #include <QStyleOptionComboBox>
 #include <QTextLayout>
 #include <QThread>
@@ -2456,6 +2457,56 @@ private Q_SLOTS:
         theme.SetMode(originalMode);
         QCoreApplication::removeTranslator(&traditionalChinese);
         Gui::Theme::ApplyApplicationTypography(QLocale{"en_US"});
+    }
+
+    void SettingsScrollRangeFollowsCurrentPage()
+    {
+        auto backend = std::make_shared<Core::QuickConnect::NullBackend>();
+        Core::QuickConnect::Controller quickConnect{backend};
+        Gui::SettingsWindow window{[] { return 0; }, quickConnect};
+        window.resize(640, 420);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto *navigation = window.findChild<QListWidget *>("navList");
+        QVERIFY(navigation != nullptr);
+        auto *pages = window.findChild<QStackedWidget *>("pages");
+        QVERIFY(pages != nullptr);
+        auto *scrollArea = window.findChild<QScrollArea *>("pagesScrollArea");
+        QVERIFY(scrollArea != nullptr);
+        auto *verticalBar = scrollArea->verticalScrollBar();
+        QVERIFY(verticalBar != nullptr);
+
+        // The stack must report the visible page, not the tallest one, or the
+        // scroll range stays sized for the longest page on every page.
+        for (int index = 0; index < pages->count(); ++index) {
+            pages->setCurrentIndex(index);
+            QCOMPARE(pages->sizeHint().height(), pages->currentWidget()->sizeHint().height());
+            QCOMPARE(
+                pages->minimumSizeHint().height(),
+                pages->currentWidget()->minimumSizeHint().height());
+        }
+
+        int tallestIndex = 0;
+        for (int index = 1; index < pages->count(); ++index) {
+            if (pages->widget(index)->minimumSizeHint().height() >
+                pages->widget(tallestIndex)->minimumSizeHint().height())
+            {
+                tallestIndex = index;
+            }
+        }
+        QVERIFY(tallestIndex != 0);
+
+        navigation->setCurrentRow(tallestIndex);
+        QCoreApplication::processEvents();
+        const int tallestMaximum = verticalBar->maximum();
+        QVERIFY(tallestMaximum > 0);
+        verticalBar->setValue(tallestMaximum);
+
+        navigation->setCurrentRow(0);
+        QCoreApplication::processEvents();
+        QVERIFY(verticalBar->maximum() < tallestMaximum);
+        QCOMPARE(verticalBar->value(), 0);
     }
 
     void TrayMenuHasSmoothCorners()

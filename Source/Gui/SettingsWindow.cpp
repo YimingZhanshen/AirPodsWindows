@@ -26,6 +26,8 @@
 #include <QPainter>
 #include <QLabel>
 #include <QListWidget>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 #include <QSysInfo>
@@ -168,8 +170,13 @@ SettingsWindow::SettingsWindow(
     APD_ASSERT(debugPageIndex == _ui.pages->count() - 1);
     APD_ASSERT(_ui.navList->item(debugPageIndex)->text() == "Debug");
 
-    connect(
-        _ui.navList, &QListWidget::currentRowChanged, _ui.pages, &QStackedWidget::setCurrentIndex);
+    connect(_ui.navList, &QListWidget::currentRowChanged, this, [this](int row) {
+        _ui.pages->setCurrentIndex(row);
+        // The scroll area only re-derives its range when the scroll widget
+        // resizes, so nudge it; then show the new page from the top.
+        _ui.pagesScrollArea->widget()->adjustSize();
+        _ui.pagesScrollArea->verticalScrollBar()->setValue(0);
+    });
     _ui.navList->setCurrentRow(0);
 
     for (const auto &[label, checkBox] : {

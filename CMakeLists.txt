@@ -509,6 +509,7 @@ endforeach()
 target_include_directories(
     apd_gui PUBLIC
 
+    "${PROJECT_SOURCE_DIR}"
     "${PROJECT_BINARY_DIR}/Source"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/apd_gui_autogen/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/apd_gui_autogen/include_$<CONFIG>>"

@@ -146,7 +146,7 @@
           <number>0</number>
          </property>
          <item>
-          <widget class="QStackedWidget" name="pages">
+          <widget class="Gui::PageStack" name="pages">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
          <horstretch>1</horstretch>
@@ -2189,6 +2189,14 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Gui::PageStack</class>
+   <extends>QStackedWidget</extends>
+   <header>Source/Gui/PageStack.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections>
   <connection>
