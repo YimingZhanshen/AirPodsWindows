@@ -46,8 +46,8 @@ apd_close_done:
 ;
 ; Injected into the monolithic NSIS installation section via CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS,
 ; after InstallerCloseRunningApp and before any file is copied. It refuses unsupported systems,
-; then removes every existing AirPodsWindows installation this machine still has registered 鈥?in
-; both the 32-bit and the 64-bit registry views 鈥?so the 64-bit install starts from a clean state.
+; then removes every existing AirPodsWindows installation this machine still has registered — in
+; both the 32-bit and the 64-bit registry views — so the 64-bit install starts from a clean state.
 ;
 ; Failure handling: a stale entry (uninstaller missing) is dropped and skipped, leftover files are
 ; removed with `RMDir /r`, and any entry still inside the directory after one retry aborts the
