@@ -1225,6 +1225,9 @@ private slots:
 
     void ExpiredAttReadResponseDoesNotSettleFlight()
     {
+        // Declared before the manager so they outlive the worker thread joined by ~Manager.
+        std::atomic<int> settlements{0};
+        std::atomic<int> closed{0};
         Core::AAP::Manager manager;
         AAPTestSupport::ManualClock clock;
         manager._attNowForTest = [&clock] { return clock.Now(); };
@@ -1235,10 +1238,14 @@ private slots:
         manager._connected = true;
         manager._commandBroker->BeginSession(34);
         manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
-        std::atomic<int> settlements{0};
         Core::AAP::Callbacks callbacks;
-        callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &,
-                                         const Core::AAP::AAPAttempt &) { ++settlements; };
+        callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
+                                         const Core::AAP::AAPAttempt &) {
+            if (outcome.settlement == Core::AAP::AAPCommandSettlement::TransportClosed) {
+                ++closed;
+            }
+            ++settlements;
+        };
         manager.SetCallbacks(std::move(callbacks));
         const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
         QVERIFY(manager.SubmitCommand(command).accepted);
@@ -1253,13 +1260,17 @@ private slots:
         manager._connected = false;
         manager._transport.store(nullptr);
         manager._commandBroker->EndSession();
-        // The session loss settles the still-pending flight on the broker worker; wait for it
-        // so the callback capture cannot outlive this scope.
-        QTRY_COMPARE(settlements.load(), 1);
+        // The session loss settles the still-pending flight on the broker worker; wait for that
+        // specific settle so the callback capture cannot outlive this scope.
+        QTRY_COMPARE(closed.load(), 1);
+        QCOMPARE(settlements.load(), 1);
     }
 
     void ForeignAttErrorResponseIsDropped()
     {
+        // Declared before the manager so they outlive the worker thread joined by ~Manager.
+        std::atomic<int> settlements{0};
+        std::atomic<int> unconfirmed{0};
         Core::AAP::Manager manager;
         auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
         QVERIFY(transport->Connect(1, {}));
@@ -1268,15 +1279,13 @@ private slots:
         manager._connected = true;
         manager._commandBroker->BeginSession(32);
         manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
-        std::atomic<int> settlements{0};
-        std::atomic<int> unconfirmed{0};
         Core::AAP::Callbacks callbacks;
         callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
                                          const Core::AAP::AAPAttempt &) {
-            ++settlements;
             if (outcome.settlement == Core::AAP::AAPCommandSettlement::AppliedUnconfirmed) {
                 ++unconfirmed;
             }
+            ++settlements;
         };
         manager.SetCallbacks(std::move(callbacks));
         const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
@@ -1298,10 +1307,10 @@ private slots:
         QCOMPARE(
             manager.CommandMode(command.kind, command.value),
             Core::AAP::AAPConfirmMode::Unverifiable);
-        // Withdrawing evidence wakes the broker worker, which settles the flight asynchronously:
-        // wait for that settle instead of racing it.
-        QTRY_COMPARE(settlements.load(), 1);
-        QCOMPARE(unconfirmed.load(), 1);
+        // Withdrawing evidence wakes the broker worker, which settles the flight asynchronously.
+        // Await the kind counter, not the total: the total is published after it.
+        QTRY_COMPARE(unconfirmed.load(), 1);
+        QCOMPARE(settlements.load(), 1);
         QVERIFY(!manager.HasPendingCommand(command.kind));
         QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
         manager._connected = false;
@@ -1352,6 +1361,13 @@ private slots:
         });
         QVERIFY(readSend.WaitForWaiter(std::chrono::seconds{1}));
         clock.Advance(2s);
+        // The unanswered reservation is dropped, but no second read is stacked on top of it: a late
+        // answer to the first read carries no handle, so it would be credited to the successor.
+        QCOMPARE(manager.AcquireAttRead(manager._attempt, 98, {}), uint64_t{0});
+        {
+            std::lock_guard lock{manager._attReadMutex};
+            QVERIFY(!manager._attReadOwner.has_value());
+        }
         const auto successor = manager.AcquireAttRead(manager._attempt, 99, {});
         QVERIFY(successor != 0);
         readSend.Open();

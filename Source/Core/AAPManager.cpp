@@ -1247,13 +1247,15 @@ uint64_t Manager::AcquireAttRead(AAPAttempt attempt, uint64_t requestId, std::st
                 continue;
             }
             if (!_attReadOwner->probe) {
-                // The previous read never answered. Hide that behind Unverifiable, but hand this
-                // caller a fresh reservation (break) instead of refusing the read outright.
+                // ATT read responses carry no handle or token, so a late answer to the unanswered
+                // read would be attributed to any successor reservation. Drop the stale owner and
+                // refuse this read: the command settles AppliedUnconfirmed, and the next command
+                // gets a clean reservation.
                 _commandBroker->SetConfirmMode(
                     AAPCommandKind::SetLoudSoundReduction, AAPConfirmMode::Unverifiable);
                 _attReadOwner.reset();
                 _attReadCondition.notify_all();
-                break;
+                return 0;
             }
             _attPathState.store(AttPathState::Unconfirmed);
             _attReadOwner.reset();
