@@ -2980,7 +2980,7 @@ private slots:
         QVERIFY(transport->WaitForRecordCount(1, std::chrono::seconds{1}));
         QTRY_COMPARE(unconfirmed.load(), 1);
         QCOMPARE(settlements.load(), 1);
-        QCOMPARE(transport->RecordCount(), size_t{1});
+        QCOMPARE(transport->SentRecords().size(), size_t{1});
         QVERIFY(!manager.HasPendingCommand(command.kind));
         QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
         manager._connected = false;
