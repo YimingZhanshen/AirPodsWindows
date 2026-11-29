@@ -383,6 +383,8 @@ private Q_SLOTS:
     void SpeakingLevelRetiredSessionCleanupPreservesNewAttenuation();
     void SpeakingLevelDisconnectRestoresAttenuation();
     void SpeakingLevelRequestRevalidatesSessionAndPolicy();
+    void SpeakingLevelKeepsAttenuationAcrossTransparencyNotification();
+    void SpeakingLevelWorksInTransparency();
     void DebouncesRapidRemovalAndInsertion();
     void DebounceCompletesAtDeadlineWithoutAnotherPacket();
     void SingleEarAlternationUsesFusedResult();
@@ -1508,8 +1510,78 @@ void AirPodsDomainTests::SpeakingLevelRequestRevalidatesSessionAndPolicy()
     manager._conversationalAwarenessEnabled = false;
     QVERIFY(!manager.CanApplySpeakingLevelVolume(attempt));
     manager._conversationalAwarenessEnabled = true;
+    // The earbuds switch to Transparency as part of conversational awareness, and speech
+    // ducking is most useful there; iOS and LibrePods apply it in every noise mode.
     manager._currentNoiseControlMode = static_cast<int>(NoiseControlMode::Transparency);
-    QVERIFY(!manager.CanApplySpeakingLevelVolume(attempt));
+    QVERIFY(manager.CanApplySpeakingLevelVolume(attempt));
+}
+
+void AirPodsDomainTests::SpeakingLevelKeepsAttenuationAcrossTransparencyNotification()
+{
+    using namespace Core::AAP;
+    std::vector<int> writes;
+    Core::AirPods::Manager manager;
+    manager._speakingVolumeWriterForTest = [&](int percent) {
+        writes.push_back(percent);
+        return true;
+    };
+    const AAPAttempt attempt{0x1234, 9};
+    manager._aapConnectInProgress = true;
+    manager._aapActiveAttempt = attempt;
+    manager._conversationalAwarenessEnabled = true;
+    manager._currentNoiseControlMode = static_cast<int>(NoiseControlMode::NoiseCancellation);
+
+    manager.OnSpeakingLevelChanged(SpeakingLevel::StartedSpeaking_GreatlyReduce, attempt);
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{1});
+    QCOMPARE(writes.at(0), 40);
+
+    // The device reports Transparency for the duration of an utterance; that report must
+    // not end the ducking session.
+    manager.OnNoiseControlModeNotification(NoiseControlMode::Transparency, attempt);
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{1});
+    QVERIFY(manager._speakingAttenuationAttempt.has_value());
+
+    // Intermediate ramp levels never restore either.
+    manager.OnSpeakingLevelRequested(
+        0x05, static_cast<qulonglong>(attempt.address),
+        static_cast<qulonglong>(attempt.generation));
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{1});
+
+    manager.OnSpeakingLevelChanged(SpeakingLevel::StoppedSpeaking, attempt);
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{2});
+    QCOMPARE(writes.at(1), 100);
+    QVERIFY(!manager._speakingAttenuationAttempt.has_value());
+}
+
+void AirPodsDomainTests::SpeakingLevelWorksInTransparency()
+{
+    using namespace Core::AAP;
+    std::vector<int> writes;
+    Core::AirPods::Manager manager;
+    manager._speakingVolumeWriterForTest = [&](int percent) {
+        writes.push_back(percent);
+        return true;
+    };
+    const AAPAttempt attempt{0x1234, 9};
+    manager._aapConnectInProgress = true;
+    manager._aapActiveAttempt = attempt;
+    manager._conversationalAwarenessEnabled = true;
+    manager._currentNoiseControlMode = static_cast<int>(NoiseControlMode::Transparency);
+
+    manager.OnSpeakingLevelChanged(SpeakingLevel::StartedSpeaking_GreatlyReduce, attempt);
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{1});
+    QCOMPARE(writes.at(0), 40);
+
+    manager.OnSpeakingLevelChanged(SpeakingLevel::StoppedSpeaking, attempt);
+    QCoreApplication::processEvents();
+    QCOMPARE(writes.size(), size_t{2});
+    QCOMPARE(writes.at(1), 100);
+    QVERIFY(!manager._speakingAttenuationAttempt.has_value());
 }
 
 void AirPodsDomainTests::HeadTrackingSettingPersistsWithoutAbiBump()

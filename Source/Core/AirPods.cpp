@@ -1737,9 +1737,6 @@ void Manager::OnNoiseControlModeChanged(AAP::NoiseControlMode mode)
     _currentNoiseControlMode = static_cast<int>(mode);
     _aapMgr.SubmitCommand(
         {AAP::AAPCommandKind::SetNoiseControl, static_cast<uint32_t>(Helper::ToUnderlying(mode))});
-    if (mode == AAP::NoiseControlMode::Transparency) {
-        QueueSpeakingVolumeRestoration();
-    }
 }
 
 // AAP callbacks
@@ -1763,9 +1760,6 @@ void Manager::OnNoiseControlModeNotification(AAP::NoiseControlMode mode, AAP::AA
         attempt.generation, static_cast<int>(AAP::AAPCommandKind::SetNoiseControl),
         static_cast<uint32_t>(Helper::ToUnderlying(mode)));
     emit AapNoiseControlModeChangedSafely(static_cast<int>(mode));
-    if (mode == AAP::NoiseControlMode::Transparency) {
-        QueueSpeakingVolumeRestoration();
-    }
 }
 
 void Manager::OnAdaptiveNoiseLevelNotification(uint8_t level, AAP::AAPAttempt attempt)
@@ -2149,19 +2143,7 @@ constexpr int kFullVolumePercent = 100; // Signal value to restore to original v
 
 bool Manager::CanApplySpeakingLevelVolume(AAP::AAPAttempt attempt) const
 {
-    if (!IsCurrentAAPAttempt(attempt) || !_conversationalAwarenessEnabled) {
-        return false;
-    }
-
-    // Transparency firmware may omit restoration events, so volume work is unsafe there.
-    if (auto mode = _currentNoiseControlMode.load();
-        mode >= 0 &&
-        static_cast<AAP::NoiseControlMode>(mode) == AAP::NoiseControlMode::Transparency)
-    {
-        LOG(Info, "Conversational awareness disabled in transparency mode to avoid volume bugs");
-        return false;
-    }
-    return true;
+    return IsCurrentAAPAttempt(attempt) && _conversationalAwarenessEnabled;
 }
 
 void Manager::OnSpeakingLevelChanged(AAP::SpeakingLevel level, AAP::AAPAttempt attempt)
@@ -2228,11 +2210,9 @@ void Manager::OnSpeakingLevelRequested(int level, qulonglong address, qulonglong
     const AAP::AAPAttempt attempt{
         static_cast<uint64_t>(address), static_cast<uint64_t>(generation)};
     const auto speakingLevel = static_cast<AAP::SpeakingLevel>(level);
-    const bool restores =
-        speakingLevel == AAP::SpeakingLevel::StoppedSpeaking ||
-        speakingLevel == AAP::SpeakingLevel::NormalVolume ||
-        speakingLevel == AAP::SpeakingLevel::NormalVolume2 ||
-        (static_cast<uint8_t>(level) >= 0x04 && static_cast<uint8_t>(level) <= 0x07);
+    const bool restores = speakingLevel == AAP::SpeakingLevel::StoppedSpeaking ||
+                          speakingLevel == AAP::SpeakingLevel::NormalVolume ||
+                          speakingLevel == AAP::SpeakingLevel::NormalVolume2;
     if (restores) {
         // Restoration belongs to the attenuation session, not the policy that started it. A
         // queued stop must still run after awareness, Transparency, or the AAP session changes.

@@ -328,13 +328,15 @@ inline std::optional<SpeakingLevel> ParseSpeakingLevel(const std::vector<uint8_t
     if (level <= 0x02) {
         return SpeakingLevel::StartedSpeaking_GreatlyReduce;
     }
-    else if (level == 0x03) {
+    else if (level == 0x03 || level == 0x06) {
+        // 0x03 is documented as "stopped speaking"; the reference implementation routes
+        // 6/8/9 to stopSpeaking (AirPodsService.kt), so 0x06 ends the utterance too.
         return SpeakingLevel::StoppedSpeaking;
     }
     else if (level >= 0x08) {
         return SpeakingLevel::NormalVolume;
     }
-    // Intermediate values
+    // Intermediate values (0x04, 0x05, 0x07) carry no volume action.
     return SpeakingLevel::Unknown;
 }
 

@@ -560,8 +560,9 @@ private slots:
                      .has_value());
     }
 
-    // Blueprint 0.5: speaking levels 0x01-0x09 all classified; 0x04-0x07 are the
-    // intermediate ramp and map to Unknown by design.
+    // Blueprint 0.5: speaking levels 0x01-0x09 all classified. 0x04/0x05/0x07 are the
+    // intermediate ramp and stay Unknown; 0x06 ends the utterance like 0x03/0x08/0x09
+    // (AAP Definitions, AirPodsService.kt routes 6/8/9 to stopSpeaking).
     void SpeakingLevelParserCoversEveryDocumentedLevel()
     {
         auto frame = [](uint8_t level) {
@@ -575,9 +576,10 @@ private slots:
             ParseSpeakingLevel(frame(0x02)),
             std::optional(SpeakingLevel::StartedSpeaking_GreatlyReduce));
         QCOMPARE(ParseSpeakingLevel(frame(0x03)), std::optional(SpeakingLevel::StoppedSpeaking));
-        for (uint8_t level = 0x04; level <= 0x07; ++level) {
-            QCOMPARE(ParseSpeakingLevel(frame(level)), std::optional(SpeakingLevel::Unknown));
-        }
+        QCOMPARE(ParseSpeakingLevel(frame(0x04)), std::optional(SpeakingLevel::Unknown));
+        QCOMPARE(ParseSpeakingLevel(frame(0x05)), std::optional(SpeakingLevel::Unknown));
+        QCOMPARE(ParseSpeakingLevel(frame(0x06)), std::optional(SpeakingLevel::StoppedSpeaking));
+        QCOMPARE(ParseSpeakingLevel(frame(0x07)), std::optional(SpeakingLevel::Unknown));
         QCOMPARE(ParseSpeakingLevel(frame(0x08)), std::optional(SpeakingLevel::NormalVolume));
         QCOMPARE(ParseSpeakingLevel(frame(0x09)), std::optional(SpeakingLevel::NormalVolume));
 
