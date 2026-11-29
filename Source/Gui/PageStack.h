@@ -23,9 +23,10 @@
 namespace Gui {
 
 // QStackedWidget reports the tallest page to the layout system, so the settings
-// QScrollArea around it keeps the scroll range of the longest page (Functional)
-// on every page. Delegating both size hints to the visible page and refreshing
-// the geometry on page changes makes the range track what is actually shown.
+// QScrollArea keeps the scroll range of the longest page (Functional) on every
+// page. The stack is therefore the scroll area's widget itself (no wrapper
+// layout, whose item cache would pin the height-for-width of whichever page was
+// measured first), and all hints delegate to the visible page.
 class PageStack : public QStackedWidget
 {
 public:
@@ -43,6 +44,18 @@ public:
     {
         return currentWidget() ? currentWidget()->minimumSizeHint()
                                : QStackedWidget::minimumSizeHint();
+    }
+
+    bool hasHeightForWidth() const override
+    {
+        return currentWidget() ? currentWidget()->hasHeightForWidth()
+                               : QStackedWidget::hasHeightForWidth();
+    }
+
+    int heightForWidth(int width) const override
+    {
+        return currentWidget() ? currentWidget()->heightForWidth(width)
+                               : QStackedWidget::heightForWidth(width);
     }
 };
 
