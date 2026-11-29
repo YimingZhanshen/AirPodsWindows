@@ -106,6 +106,8 @@ Controller::Controller(
       _linkDeadline{linkDeadline}, _linkPoll{linkPoll}
 {
     APD_ASSERT(_backend != nullptr);
+    qRegisterMetaType<Core::QuickConnect::Outcome>();
+    qRegisterMetaType<Core::BluetoothLink::Outcome>();
 
     _link->controller = this;
     _backend->SetController(this);

@@ -24,6 +24,7 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 #include "Source/Core/AirPods.h"
 #include "Source/Core/PlaybackMonitor.h"
@@ -231,7 +232,7 @@ class QuickConnectTests : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase();
+    void controllerRegistersQueuedOutcomeTypes();
 
     // Playback auto-connect
     void playbackConnectsIndependentlyOfTrayAndDeduplicates();
@@ -293,10 +294,26 @@ private slots:
     void unknownActivationDoesNothing();
 };
 
-void QuickConnectTests::initTestCase()
+void QuickConnectTests::controllerRegistersQueuedOutcomeTypes()
 {
-    qRegisterMetaType<Outcome>();
-    qRegisterMetaType<Core::BluetoothLink::Outcome>();
+    auto backend = std::make_shared<FakeBackend>();
+    Controller controller{backend, kTestResolveTimeout};
+    std::atomic<bool> quickConnectReceived{false};
+    std::atomic<bool> linkReceived{false};
+    QObject::connect(
+        &controller, &Controller::OutcomeChanged, &controller,
+        [&](Outcome, const QString &) { quickConnectReceived.store(true); }, Qt::QueuedConnection);
+    QObject::connect(
+        &controller, &Controller::LinkOutcomeChanged, &controller,
+        [&](Core::BluetoothLink::Outcome, int) { linkReceived.store(true); }, Qt::QueuedConnection);
+
+    std::thread emitter{[&] {
+        emit controller.OutcomeChanged(Outcome::Connected, QStringLiteral("AirPods"));
+        emit controller.LinkOutcomeChanged(Core::BluetoothLink::Outcome::Connected, 0);
+    }};
+    emitter.join();
+    QTRY_VERIFY(quickConnectReceived.load());
+    QTRY_VERIFY(linkReceived.load());
 }
 
 //////////////////////////////////////////////////
