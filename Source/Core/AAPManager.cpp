@@ -2133,10 +2133,17 @@ bool Manager::InitializeConnection(
         attempt.generation, Diagnostics::Step::Handshake, "send accepted, ACK unconfirmed");
 
     if (!WaitForHandshakeAck(transport, attempt, stopToken, pendingPackets)) {
-        LOG(Error, "AAP: Handshake was not acknowledged by the device");
+        if (stopToken.stop_requested() || _connectStop.get_token().stop_requested()) {
+            return false;
+        }
+        // Real firmware does not have to answer the handshake: v1.3.x never waited for the ACK
+        // and controlled noise modes fine on the same driver/device pair. Keep observing the
+        // ACK for diagnostics (a late one is still recognised by the reader), but a missing
+        // ACK must not sink a session the device otherwise services.
+        LOG(Warn, "AAP: Handshake ACK not observed within {} ms; continuing",
+            kPacketProcessingDelay.count());
         Diagnostics::Recorder::Instance().RecordForAttempt(
-            attempt.generation, Diagnostics::Step::Handshake, false, "device ACK not observed");
-        return false;
+            attempt.generation, Diagnostics::Step::Handshake, true, "ACK unconfirmed; continuing");
     }
 
     // Subscribe to raw stem gestures only after the handshake. Failure is non-fatal: the desired

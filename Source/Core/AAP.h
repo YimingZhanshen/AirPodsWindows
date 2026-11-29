@@ -575,9 +575,10 @@ inline std::optional<uint8_t> GetSettingType(const std::vector<uint8_t> &data)
 // sequence and appendix Parse::HANDSHAKE_ACK / FEATURES_ACK). AAPMessage already accepts both
 // as complete transport records; these classifiers give them a meaning, so a connection step
 // can be recorded as "sent, waiting for the device" and only later as acknowledged. The v1.4.0
-// connection gate requires the current attempt's ACK: firmware that never answers fails the
-// handshake closed instead of continuing blindly, and real-device acceptance owns that
-// compatibility decision.
+// connection gate waits one bounded window for the ACK to record it, but real-device
+// acceptance showed AirPods Pro 3 firmware that never emits it while v1.3.x stayed connected
+// and usable without one, so a missing ACK downgrades to a diagnostic note instead of failing
+// the session closed.
 inline bool IsHandshakeAck(const std::vector<uint8_t> &data)
 {
     return data.size() == 4 && data[0] == 0x01 && data[1] == 0x00 && data[2] == 0x04 &&

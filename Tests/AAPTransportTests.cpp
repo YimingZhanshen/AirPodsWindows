@@ -1950,6 +1950,39 @@ private slots:
         QVERIFY(!manager._readerThread.joinable());
     }
 
+    // Real-device acceptance (2026-11-29, AirPods Pro 3 + MagicAAP) showed firmware that never
+    // emits the documented handshake ACK; v1.3.x stayed usable without one. A missing ACK must
+    // downgrade to a diagnostic note, not fail the session closed.
+    void ManagerConnectContinuesWhenHandshakeAckIsNotObserved()
+    {
+        Core::AAP::Manager manager;
+        auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+        transport->SetAutoHandshakeAck(false);
+        manager._transportFactory =
+            [transport](Core::AAP::AAPTransportKind) -> std::shared_ptr<Core::AAP::AAPTransport> {
+            return transport;
+        };
+
+        const Core::AAP::AAPAttempt attempt{1, 1};
+        QVERIFY(manager.Connect(attempt));
+        QVERIFY(manager.IsConnected());
+
+        // The initialization sequence still runs: handshake, stem config replay, feature
+        // flags, notification subscriptions, then the ATT read probe.
+        QCOMPARE(transport->SendCalls(), size_t{5});
+        const auto records = transport->SentRecords();
+        QCOMPARE(records.at(0), Core::AAP::Packets::Handshake);
+        QCOMPARE(records.at(2), Core::AAP::Packets::EnableFeatures);
+
+        const auto report = Core::Diagnostics::Recorder::Instance().BuildReport({});
+        QVERIFY(report.find("handshake  ok") != std::string::npos);
+        QVERIFY(report.find("ACK unconfirmed; continuing") != std::string::npos);
+        QVERIFY(report.find("handshake  FAILED") == std::string::npos);
+
+        manager.Disconnect();
+        QVERIFY(!manager.IsConnected());
+    }
+
     void StemConfigSendsOnChangeAndReplaysOnReconnect()
     {
         Core::AAP::Manager manager;

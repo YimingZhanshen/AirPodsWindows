@@ -396,7 +396,9 @@ public:
             state->sentRecords.push_back(std::vector<uint8_t>(data.begin(), data.end()));
             // The scripted peer acknowledges a successful handshake write so Manager tests
             // exercise the real pre-session receive gate instead of bypassing it with a flag.
-            if (std::vector<uint8_t>(data.begin(), data.end()) == Core::AAP::Packets::Handshake) {
+            if (state->autoHandshakeAck &&
+                std::vector<uint8_t>(data.begin(), data.end()) == Core::AAP::Packets::Handshake)
+            {
                 state->records.push_back({0x01, 0x00, 0x04, 0x00});
             }
             state->condition.notify_all();
@@ -532,6 +534,14 @@ public:
         _state->connectResult = result;
     }
 
+    // The scripted peer acknowledges the handshake by default; disable it to model firmware
+    // that never emits the documented ACK (observed on AirPods Pro 3 via MagicAAP).
+    void SetAutoHandshakeAck(bool enabled)
+    {
+        std::lock_guard lock{_state->mutex};
+        _state->autoHandshakeAck = enabled;
+    }
+
     void SetKind(Core::AAP::AAPTransportKind kind)
     {
         std::lock_guard lock{_state->mutex};
@@ -643,6 +653,7 @@ private:
         bool blockReceive{false};
         bool blockConnect{false};
         bool connectResult{true};
+        bool autoHandshakeAck{true};
     };
 
     // Bounded wait for a caller to reach one of the transport entry points. The
