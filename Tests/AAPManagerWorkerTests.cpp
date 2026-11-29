@@ -196,7 +196,10 @@ private slots:
         QVERIFY(!manager.IsConnected());
     }
 
-    void ConnectWithoutObservedHandshakeAckFailsClosed()
+    // Real-device acceptance (2026-11-29, AirPods Pro 3 via MagicAAP) showed firmware that
+    // never emits the documented handshake ACK while v1.3.x stayed usable without one. A
+    // missing ACK must downgrade to a diagnostic note instead of failing the session closed.
+    void ConnectWithoutObservedHandshakeAckKeepsTheSessionAlive()
     {
         using Core::Diagnostics::Recorder;
         TransportFactory<BlockingTransport> factory{
@@ -212,22 +215,25 @@ private slots:
         Recorder::Instance().Reset();
 
         const Core::AAP::AAPAttempt attempt{42, 1};
-        QVERIFY(!manager.Connect(attempt));
+        QVERIFY(manager.Connect(attempt));
         auto transport = factory.Last();
         QVERIFY(transport != nullptr);
-        QVERIFY(!manager.IsConnected());
-        QVERIFY(!manager._readerThread.joinable());
-        QVERIFY(!manager._transport.load());
-        QVERIFY(transport->IsClosed());
-        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::HandshakeFailure);
-        QCOMPARE(recorder.Count("connected"), size_t{0});
+        QVERIFY(manager.IsConnected());
+        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::None);
+        QCOMPARE(recorder.Count("connected"), size_t{1});
         const auto report = QString::fromStdString(Recorder::Instance().BuildReport({}));
-        QVERIFY(report.contains(QStringLiteral("handshake")));
+        QVERIFY(report.contains(QStringLiteral("ACK unconfirmed; continuing")));
         QVERIFY(!report.contains(QStringLiteral("device ACK observed")));
+
+        ScopedRelease release{*transport};
         QVERIFY(DisconnectWithin(manager, factory));
+        QVERIFY(!manager.IsConnected());
+        QVERIFY(transport->IsClosed());
     }
 
-    void HandshakeAckReturnedAfterDeadlineIsRejected()
+    // The observation window only bounds how long Connect watches for the ACK. A record that
+    // surfaces after the receive stop must not re-open the old fail-closed path.
+    void HandshakeAckArrivingAfterTheDeadlineDoesNotFailTheSession()
     {
         class AckAfterStopTransport : public BlockingTransport
         {
@@ -240,6 +246,8 @@ private slots:
                 _firstReceive = false;
                 std::stop_callback callback{stop, [this] { _stopped.Open(); }};
                 _stopped.Wait(2s);
+                // Keep the production reader parked on its first read instead of racing EOF.
+                Block(BlockingTransport::Op::Receive);
                 return AAPTestSupport::Records::HandshakeAck();
             }
 
@@ -248,22 +256,30 @@ private slots:
             bool _firstReceive{true};
         };
 
+        using Core::Diagnostics::Recorder;
+        Recorder::Instance().Reset();
         auto transport = std::make_shared<AckAfterStopTransport>();
         Core::AAP::Manager manager;
         manager._transportFactoryForTest = [&] { return transport; };
 
-        bool result = true;
+        bool result = false;
         Worker connector{[&] { result = manager.Connect(Core::AAP::AAPAttempt{42, 1}); }};
         QVERIFY(connector.Finished(3s));
-        QVERIFY(!result);
+        QVERIFY(result);
+        QVERIFY(manager.IsConnected());
+        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::None);
+        const auto report = QString::fromStdString(Recorder::Instance().BuildReport({}));
+        QVERIFY(report.contains(QStringLiteral("ACK unconfirmed; continuing")));
+
+        Worker disconnect{[&] { manager.Disconnect(); }, [&] { transport->ReleaseAll(); }};
+        QVERIFY(disconnect.Finished(2s));
         QVERIFY(!manager.IsConnected());
-        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::HandshakeFailure);
-        QVERIFY(!manager._readerThread.joinable());
-        QVERIFY(!manager._transport.load());
         QVERIFY(transport->IsClosed());
     }
 
-    void HandshakeAckAfterWallClockDeadlineIsRejectedBeforeTimerStop()
+    // A record released into the receive call after the wall-clock deadline must not tear the
+    // session down either; the deadline is an observation window, not a gate.
+    void HandshakeAckAfterWallClockDeadlineDoesNotFailTheSession()
     {
         class GatedAckTransport : public BlockingTransport
         {
@@ -277,6 +293,8 @@ private slots:
                 }
                 _firstReceive = false;
                 _release.Wait();
+                // Keep the production reader parked on its first read instead of racing EOF.
+                Block(BlockingTransport::Op::Receive);
                 return AAPTestSupport::Records::HandshakeAck();
             }
 
@@ -297,17 +315,19 @@ private slots:
             deadlineStopped.Wait(2s);
         };
 
-        bool result = true;
+        bool result = false;
         Worker connector{[&] { result = manager.Connect(Core::AAP::AAPAttempt{42, 1}); }};
         ScopedUnblock unblock{receiveRelease};
         QVERIFY(deadlineEntered.Wait(2s));
         receiveRelease.Signal();
         QVERIFY(connector.Finished(2s));
-        QVERIFY(!result);
+        QVERIFY(result);
+        QVERIFY(manager.IsConnected());
+        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::None);
+
+        Worker disconnect{[&] { manager.Disconnect(); }, [&] { transport->ReleaseAll(); }};
+        QVERIFY(disconnect.Finished(2s));
         QVERIFY(!manager.IsConnected());
-        QCOMPARE(manager.GetLastConnectFailure(), Core::AAP::ConnectFailure::HandshakeFailure);
-        QVERIFY(!manager._readerThread.joinable());
-        QVERIFY(!manager._transport.load());
         QVERIFY(transport->IsClosed());
     }
 
@@ -371,15 +391,20 @@ private slots:
         QVERIFY(DisconnectWithin(manager, factory));
     }
 
-    void PreAckRecordLimitFailsClosed()
+    // The pre-ACK buffer stays bounded, but overflowing it is no longer fatal: the first 64
+    // records survive to be replayed after the gate opens and the session keeps running.
+    void PreAckRecordOverflowIsCappedAndTheSessionKeepsRunning()
     {
         using namespace Core::AAP;
+        using Core::Diagnostics::Recorder;
         TransportFactory<BlockingTransport> factory{[](BlockingTransport &transport) {
             for (size_t index = 0; index < 65; ++index) {
                 transport.QueueRecord(AAPTestSupport::Records::NoiseControl(
                     static_cast<uint8_t>(NoiseControlMode::Off)));
             }
             transport.QueueRecord(AAPTestSupport::Records::HandshakeAck());
+            // Queued records stay deliverable; only an idle reader parks.
+            transport.Block(BlockingTransport::Op::Receive);
         }};
         CallbackRecorder recorder;
         Core::AAP::Callbacks callbacks;
@@ -389,13 +414,19 @@ private slots:
         Core::AAP::Manager manager;
         manager._transportFactoryForTest = [&factory] { return factory.Build(); };
         manager.SetCallbacks(std::move(callbacks));
+        Recorder::Instance().Reset();
 
-        QVERIFY(!manager.Connect(AAPAttempt{42, 1}));
+        QVERIFY(manager.Connect(AAPAttempt{42, 1}));
+        QVERIFY(manager.IsConnected());
+        QCOMPARE(manager.GetLastConnectFailure(), ConnectFailure::None);
+        QVERIFY(recorder.WaitForCount("noise", 64, 2s));
+        QCOMPARE(recorder.Count("noise"), size_t{64});
+        // The ACK queued behind the overflow is still read once the gate opens.
+        QTRY_VERIFY(QString::fromStdString(Recorder::Instance().BuildReport({}))
+                        .contains(QStringLiteral("device ACK observed")));
+
+        QVERIFY(DisconnectWithin(manager, factory));
         QVERIFY(!manager.IsConnected());
-        QVERIFY(!manager._readerThread.joinable());
-        QVERIFY(!manager._transport.load());
-        QCOMPARE(manager.GetLastConnectFailure(), ConnectFailure::HandshakeFailure);
-        QCOMPARE(recorder.Count("noise"), size_t{0});
         QVERIFY(factory.Last()->IsClosed());
     }
 

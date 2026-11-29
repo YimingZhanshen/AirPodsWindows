@@ -1962,6 +1962,7 @@ private slots:
             [transport](Core::AAP::AAPTransportKind) -> std::shared_ptr<Core::AAP::AAPTransport> {
             return transport;
         };
+        Core::Diagnostics::Recorder::Instance().Reset();
 
         const Core::AAP::AAPAttempt attempt{1, 1};
         QVERIFY(manager.Connect(attempt));
