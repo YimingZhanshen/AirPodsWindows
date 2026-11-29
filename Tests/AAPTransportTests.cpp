@@ -1145,7 +1145,11 @@ private slots:
 
     void StartupAttProbeCannotConfirmOverlappingLoudSoundCommand()
     {
+        // A frozen clock keeps the probe window open until the test injects its answer, so a
+        // stalled runner cannot turn this into a probe-expiry case.
+        AAPTestSupport::ManualClock clock;
         Core::AAP::Manager manager;
+        manager._attNowForTest = [&clock] { return clock.Now(); };
         auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
         QVERIFY(transport->Connect(1, {}));
         manager._transport.store(transport);
@@ -1282,10 +1286,10 @@ private slots:
         Core::AAP::Callbacks callbacks;
         callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
                                          const Core::AAP::AAPAttempt &) {
+            ++settlements;
             if (outcome.settlement == Core::AAP::AAPCommandSettlement::AppliedUnconfirmed) {
                 ++unconfirmed;
             }
-            ++settlements;
         };
         manager.SetCallbacks(std::move(callbacks));
         const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};

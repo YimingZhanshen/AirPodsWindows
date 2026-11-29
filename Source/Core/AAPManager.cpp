@@ -1260,7 +1260,10 @@ uint64_t Manager::AcquireAttRead(AAPAttempt attempt, uint64_t requestId, std::st
             _attPathState.store(AttPathState::Unconfirmed);
             // Once the probe is late its answer cannot be told apart from a command readback
             // (0x0B carries no handle), so refuse this read instead of installing a successor
-            // reservation that the stale answer could falsely confirm.
+            // reservation that the stale answer could falsely confirm. Withdraw evidence so a
+            // replayed LSR flight settles as applied-unconfirmed instead of timing out.
+            _commandBroker->SetConfirmMode(
+                AAPCommandKind::SetLoudSoundReduction, AAPConfirmMode::Unverifiable);
             _attReadOwner.reset();
             _attReadCondition.notify_all();
             return 0;
