@@ -1203,8 +1203,8 @@ private slots:
 
     void ExpiredAttProbeResponseIsDropped()
     {
-        Core::AAP::Manager manager;
         AAPTestSupport::ManualClock clock;
+        Core::AAP::Manager manager;
         manager._attNowForTest = [&clock] { return clock.Now(); };
         auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
         QVERIFY(transport->Connect(1, {}));
@@ -1228,8 +1228,8 @@ private slots:
         // Declared before the manager so they outlive the worker thread joined by ~Manager.
         std::atomic<int> settlements{0};
         std::atomic<int> closed{0};
-        Core::AAP::Manager manager;
         AAPTestSupport::ManualClock clock;
+        Core::AAP::Manager manager;
         manager._attNowForTest = [&clock] { return clock.Now(); };
         auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
         QVERIFY(transport->Connect(1, {}));
@@ -1241,10 +1241,10 @@ private slots:
         Core::AAP::Callbacks callbacks;
         callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
                                          const Core::AAP::AAPAttempt &) {
+            ++settlements;
             if (outcome.settlement == Core::AAP::AAPCommandSettlement::TransportClosed) {
                 ++closed;
             }
-            ++settlements;
         };
         manager.SetCallbacks(std::move(callbacks));
         const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
@@ -1308,7 +1308,7 @@ private slots:
             manager.CommandMode(command.kind, command.value),
             Core::AAP::AAPConfirmMode::Unverifiable);
         // Withdrawing evidence wakes the broker worker, which settles the flight asynchronously.
-        // Await the kind counter, not the total: the total is published after it.
+        // Await the kind counter (published last), then check the total.
         QTRY_COMPARE(unconfirmed.load(), 1);
         QCOMPARE(settlements.load(), 1);
         QVERIFY(!manager.HasPendingCommand(command.kind));
@@ -1342,8 +1342,8 @@ private slots:
             size_t _sends{0};
         };
 
-        Core::AAP::Manager manager;
         AAPTestSupport::ManualClock clock;
+        Core::AAP::Manager manager;
         manager._attNowForTest = [&clock] { return clock.Now(); };
         AAPTestSupport::AtomicGate readSend;
         AAPTestSupport::ScopedUnblock releaseGuard{readSend};
@@ -1438,8 +1438,8 @@ private slots:
 
     void AttProbeDeadlineBoundaryIsExact()
     {
-        Core::AAP::Manager manager;
         AAPTestSupport::ManualClock clock;
+        Core::AAP::Manager manager;
         manager._attNowForTest = [&clock] { return clock.Now(); };
         manager._attPathState.store(Core::AAP::AttPathState::Pending);
         manager._attProbeDeadlineMs.store(500);

@@ -1258,9 +1258,12 @@ uint64_t Manager::AcquireAttRead(AAPAttempt attempt, uint64_t requestId, std::st
                 return 0;
             }
             _attPathState.store(AttPathState::Unconfirmed);
+            // Once the probe is late its answer cannot be told apart from a command readback
+            // (0x0B carries no handle), so refuse this read instead of installing a successor
+            // reservation that the stale answer could falsely confirm.
             _attReadOwner.reset();
             _attReadCondition.notify_all();
-            break;
+            return 0;
         }
         _attReadCondition.wait_for(lock, std::chrono::milliseconds{10});
     }
