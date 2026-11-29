@@ -2026,7 +2026,7 @@
                 <item alignment="Qt::AlignBottom">
                  <widget class="QLabel" name="label_3">
                   <property name="text">
-                   <string notr="true">AirPodsDesktop</string>
+                   <string notr="true">AirPodsWindows</string>
                   </property>
                   <property name="cssClass" stdset="0">
                    <string notr="true">appTitle</string>

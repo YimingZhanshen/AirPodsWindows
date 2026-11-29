@@ -180,7 +180,8 @@ void UpdateWindow::UpdateText()
         prompt   ? _ui.promptHeader
         : failed ? _ui.failedHeader
                  : _ui.downloadHeader);
-    _ui.promptTitle->setText(QStringLiteral("AirPodsDesktop %1").arg(_info.version.toString()));
+    _ui.promptTitle->setText(
+        QStringLiteral(CONFIG_PROGRAM_NAME " %1").arg(_info.version.toString()));
     _ui.rowSubtitle->setText(
         tr("Ready to install. You are using %1.").arg(Core::Update::GetLocalVersion().toString()));
     _ui.downloadTitle->setText(tr("Downloading update"));
