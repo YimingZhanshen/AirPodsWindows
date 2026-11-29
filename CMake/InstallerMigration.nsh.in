@@ -6,7 +6,7 @@
 ; both the 32-bit and the 64-bit registry views — so the 64-bit install starts from a clean state.
 ;
 ; Failure handling: a stale entry (uninstaller missing) is dropped and skipped, leftover files are
-; removed with `RMDir /r`, and only real FILES still inside the directory after one retry abort the
+; removed with `RMDir /r`, and any entry still inside the directory after one retry aborts the
 ; install. An empty surviving directory does NOT abort: CPack sets SetOutPath "$INSTDIR" before this
 ; hook runs, so the installer's own working directory is the old install directory and Windows
 ; forbids deleting it - the empty shell is a clean state the installer can write into.
@@ -57,20 +57,77 @@ StrCmp $R3 "AirPodsWindows" 0 apd_scan
 ReadRegStr $R3 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$R1" "UninstallString"
 StrCmp $R3 "" apd_drop_stale_entry
 
-; Strip the quotes CPack wraps around the uninstaller path.
+; Extract only the executable from a quoted command line. Unquoted paths with arguments are
+; rejected instead of being mistaken for missing files and silently dropping the registration.
 StrCpy $R5 $R3 1 0
-StrCmp $R5 "$\"" 0 +2
+StrCmp $R5 "$\"" 0 apd_unquoted_uninstaller
 StrCpy $R3 $R3 "" 1
-StrCpy $R5 $R3 1 -1
-StrCmp $R5 "$\"" 0 +2
-StrCpy $R3 $R3 -1
-IfFileExists "$R3" apd_ask_remove 0
+StrCpy $R7 0
+apd_find_closing_quote:
+StrCpy $R5 $R3 1 $R7
+StrCmp $R5 "" apd_invalid_uninstaller
+StrCmp $R5 "$\"" apd_quoted_uninstaller
+IntOp $R7 $R7 + 1
+Goto apd_find_closing_quote
+apd_quoted_uninstaller:
+StrCpy $R3 $R3 $R7
+Goto apd_validate_uninstaller
+
+apd_unquoted_uninstaller:
+StrCpy $R7 0
+apd_find_unquoted_space:
+StrCpy $R5 $R3 1 $R7
+StrCmp $R5 "" apd_validate_uninstaller
+StrCmp $R5 " " apd_invalid_uninstaller
+IntOp $R7 $R7 + 1
+Goto apd_find_unquoted_space
 
 apd_drop_stale_entry:
 ; The entry points at a uninstaller that no longer exists (a previous partial removal). Drop the
 ; key instead of failing the whole install, then keep looking for further installations.
+; Deleting a key shifts the remaining enumeration indexes, so restart the scan from the top.
 DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$R1"
-Goto apd_scan
+Goto apd_rescan
+
+apd_missing_uninstaller:
+; GetLongPathName reports 0 for an uninstaller that no longer exists (and writes its empty
+; output through $R1 on the way). Restore the key name saved in $R9 and drop the stale entry:
+; Settings cannot run a missing uninstaller either, so aborting would strand the user.
+StrCpy $R1 $R9
+Goto apd_drop_stale_entry
+
+apd_validate_uninstaller:
+GetFullPathName $R3 $R3
+; GetLongPathName writes through $R1, which still holds the registry key name.
+StrCpy $R9 $R1
+System::Call 'kernel32::GetLongPathName(t R3, t .R1, i ${NSIS_MAX_STRLEN}) i .R7'
+IntCmp $R7 1 0 apd_missing_uninstaller
+IntOp $R4 $R7 - ${NSIS_MAX_STRLEN}
+IntCmp $R4 0 0 0 apd_invalid_uninstaller
+StrCpy $R3 $R1
+StrCpy $R5 "\Uninstall.exe"
+StrLen $R4 $R5
+; Compare the path length without clobbering the suffix kept in $R5. $R0 is free here: the
+; scan index it normally holds is reset by apd_rescan before the next enumeration.
+StrLen $R0 $R3
+IntCmp $R0 $R4 apd_invalid_uninstaller apd_invalid_uninstaller
+StrCpy $R7 $R3 $R4 -$R4
+StrCmp $R7 $R5 0 apd_invalid_uninstaller
+StrCpy $R6 $R3 -$R4
+StrCmp $R6 "" apd_invalid_uninstaller
+StrCpy $R7 $R6 1 -1
+StrCmp $R7 "\" apd_invalid_uninstaller
+; A "C:" parent (from C:\Uninstall.exe) is not a root path for PathIsRoot but must never
+; reach the RMDir below either.
+StrCmp $R7 ":" apd_invalid_uninstaller
+System::Call 'shlwapi::PathIsRoot(t R6) i .R7'
+StrCmp $R7 0 apd_parent_not_root
+Goto apd_invalid_uninstaller
+apd_parent_not_root:
+StrCmp $R6 $WINDIR apd_invalid_uninstaller
+StrCmp $R6 $SYSDIR apd_invalid_uninstaller
+StrCmp $R6 $PROGRAMFILES64 apd_invalid_uninstaller
+StrCmp $R6 $PROGRAMFILES apd_invalid_uninstaller
 
 apd_ask_remove:
 MessageBox MB_YESNO|MB_ICONEXCLAMATION \
@@ -80,8 +137,6 @@ MessageBox MB_YESNO|MB_ICONEXCLAMATION \
 apd_run_uninstaller:
 StrCpy $R7 0
 ClearErrors
-StrLen $R5 "\Uninstall.exe"
-StrCpy $R6 $R3 -$R5
 ; The replacement install is not a user-requested uninstall. Current uninstallers honor this
 ; process-local environment variable and keep the auto-start entry and logs; older uninstallers
 ; never removed them. The variable disappears with this process if the installer is interrupted.
@@ -89,6 +144,7 @@ System::Call 'kernel32::SetEnvironmentVariable(t, t) i("AirPodsWindowsMigration"
 StrCmp $0 0 apd_migration_guard_failed
 ExecWait '"$R3" /S _?=$R6' $R4
 System::Call 'kernel32::SetEnvironmentVariable(t, t) i("AirPodsWindowsMigration", "").r0'
+StrCmp $0 0 apd_migration_guard_failed
 Goto apd_migration_guard_done
 
 apd_migration_guard_failed:
@@ -117,14 +173,14 @@ Pop $R9
 RMDir /r "$R6"
 
 apd_verify_cleanup:
-; Only FILES inside count as failure - see the header note on why the directory shell survives.
+; Any surviving entry counts as failure; an empty shell is handled by the access probe below.
 ; FindFirst wraps FindFirstFile, which lists "." and ".." as the first two entries; skip them.
 ; NSIS general-purpose registers stop at $R9 - use $R4 (the dead ExecWait exit code) for names.
 ClearErrors
 FindFirst $R9 $R4 "$R6\*.*"
 
 apd_dots_skip:
-  StrCmp $R4 "" apd_dir_clean
+  StrCmp $R4 "" apd_check_empty_directory
   StrCmp $R4 "." apd_dots_next
   StrCmp $R4 ".." apd_dots_next
   FindClose $R9
@@ -136,8 +192,21 @@ apd_dots_next:
   FindNext $R9 $R4
   Goto apd_dots_skip
 
-apd_dir_clean:
+apd_check_empty_directory:
   FindClose $R9
+  IfFileExists "$R6\" apd_probe_directory_access apd_dir_clean
+
+apd_probe_directory_access:
+  ; FindFirst also reports an error for an empty directory. Prove that a surviving shell is
+  ; writable instead of treating an access-denied enumeration as a clean installation.
+  ClearErrors
+  CreateDirectory "$R6\.apd-migration-access-check"
+  IfErrors apd_uninstall_failed
+  RMDir "$R6\.apd-migration-access-check"
+  IfErrors apd_uninstall_failed
+  Goto apd_dir_clean
+
+apd_dir_clean:
   ClearErrors
 
 apd_rescan:
@@ -158,6 +227,12 @@ Goto apd_scan_view
 apd_uninstall_failed:
 MessageBox MB_OK|MB_ICONSTOP \
   "The existing AirPodsWindows installation could not be fully removed because some files are still in use. Close every AirPodsWindows window (check the notification area), remove it from Settings > Apps, then run this installer again." \
+  /SD IDOK
+Abort
+
+apd_invalid_uninstaller:
+MessageBox MB_OK|MB_ICONSTOP \
+  "The existing AirPodsWindows registration does not point to a safe Uninstall.exe location. Remove the old installation in Settings > Apps, then run this installer again." \
   /SD IDOK
 Abort
 

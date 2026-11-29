@@ -364,6 +364,139 @@ jobs:
               $migrationGuardCmpLine -ge $uninstallSectionEndLine) {
             throw "The migration environment set/failure-guard/exec/clear lines ($migrationEnvSetLine/$migrationEnvFailCmpLine/$migrationExecLine/$migrationEnvClearLine) must abort on guard failure, and the uninstall guard lines ($migrationGuardLine/$migrationGuardCmpLine) must run before cleanup inside the uninstall section."
           }
+          $migrationFullPathLine = ($executableScript |
+            Select-String -Pattern '^\s*GetFullPathName\s+\$R3\s+\$R3\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationLongPathLine = ($executableScript |
+            Select-String -Pattern '^\s*System::Call .*GetLongPathName\(t R3, t \.R1, i \$\{NSIS_MAX_STRLEN\}\)' |
+            Select-Object -First 1).LineNumber
+          $migrationLongPathLengthLine = ($executableScript |
+            Select-String -Pattern '^\s*IntCmp\s+\$R7\s+1\s+0\s+apd_missing_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationLongPathCapacityLine = ($executableScript |
+            Select-String -Pattern '^\s*IntCmp\s+\$R4\s+0\s+0\s+0\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationLongPathCopyLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R3\s+\$R1\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSuffixLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R5\s+"\\Uninstall\.exe"\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSuffixLengthLine = ($executableScript |
+            Select-String -Pattern '^\s*StrLen\s+\$R4\s+\$R5\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationPathLengthLine = ($executableScript |
+            Select-String -Pattern '^\s*StrLen\s+\$R0\s+\$R3\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationLengthGuardLine = ($executableScript |
+            Select-String -Pattern '^\s*IntCmp\s+\$R0\s+\$R4\s+apd_invalid_uninstaller\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSuffixCheckLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R7\s+\$R3\s+\$R4\s+-\$R4\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSuffixCmpLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$R7\s+\$R5\s+0\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationParentLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R6\s+\$R3\s+-\$R4\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationEmptyParentLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$R6\s+""\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationParentLastCharLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R7\s+\$R6\s+1\s+-1\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationTrailingSeparatorLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$R7\s+"\\"\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationDriveColonLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$R7\s+":"\s+apd_invalid_uninstaller\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationRootCheckLine = ($executableScript |
+            Select-String -Pattern '^\s*System::Call .*PathIsRoot\(t R6\)' |
+            Select-Object -First 1).LineNumber
+          $migrationRootGuardLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$R7\s+0\s+apd_parent_not_root\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSystemPathLines = @(
+            ($executableScript | Select-String -Pattern '^\s*StrCmp\s+\$R6\s+\$WINDIR\s+apd_invalid_uninstaller\s*$' | Select-Object -First 1).LineNumber
+            ($executableScript | Select-String -Pattern '^\s*StrCmp\s+\$R6\s+\$SYSDIR\s+apd_invalid_uninstaller\s*$' | Select-Object -First 1).LineNumber
+            ($executableScript | Select-String -Pattern '^\s*StrCmp\s+\$R6\s+\$PROGRAMFILES64\s+apd_invalid_uninstaller\s*$' | Select-Object -First 1).LineNumber
+            ($executableScript | Select-String -Pattern '^\s*StrCmp\s+\$R6\s+\$PROGRAMFILES\s+apd_invalid_uninstaller\s*$' | Select-Object -First 1).LineNumber
+          )
+          $migrationPathOrder = @(
+            $migrationFullPathLine, $migrationLongPathLine, $migrationLongPathLengthLine,
+            $migrationLongPathCapacityLine, $migrationLongPathCopyLine, $migrationSuffixLine,
+            $migrationSuffixLengthLine, $migrationPathLengthLine, $migrationLengthGuardLine,
+            $migrationSuffixCheckLine, $migrationSuffixCmpLine, $migrationParentLine,
+            $migrationEmptyParentLine, $migrationParentLastCharLine, $migrationTrailingSeparatorLine,
+            $migrationDriveColonLine, $migrationRootCheckLine, $migrationRootGuardLine
+          ) + $migrationSystemPathLines
+          $safeMigrationPath = $migrationPathOrder.Count -eq 22 -and
+            -not ($migrationPathOrder | Where-Object { -not $_ })
+          if ($safeMigrationPath) {
+            for ($index = 1; $index -lt $migrationPathOrder.Count; $index++) {
+              if ($migrationPathOrder[$index] -le $migrationPathOrder[$index - 1]) {
+                $safeMigrationPath = $false
+                break
+              }
+            }
+          }
+          $parentAssignments = @($executableScript |
+            Select-String -Pattern '^\s*StrCpy\s+\$R6\s+' |
+            Select-Object -ExpandProperty LineNumber)
+          $validationBypass = $executableScript |
+            Select-String -Pattern '^\s*Goto\s+apd_ask_remove\s*$'
+          if (-not $safeMigrationPath -or $migrationPathOrder[-1] -ge $migrationExecLine -or
+              $validationBypass -or $parentAssignments.Count -ne 1 -or
+              $parentAssignments[0] -ne $migrationParentLine) {
+            throw "Migration must canonicalize long paths, validate the exact Uninstall.exe suffix and a non-root non-system parent, and reject validation bypasses or parent rewrites before ExecWait."
+          }
+          $migrationEnvClearGuardLine = ($executableScript |
+            Select-String -Pattern '^\s*StrCmp\s+\$0\s+0\s+apd_migration_guard_failed\s*$' |
+            Where-Object { $_.LineNumber -gt $migrationEnvClearLine } |
+            Select-Object -First 1).LineNumber
+          $migrationDeleteLine = ($executableScript |
+            Select-String -Pattern '^\s*Delete\s+"\$R3"\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationFirstCleanupLine = ($executableScript |
+            Select-String -Pattern '^\s*RMDir\s+/r\s+"\$R6"\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationRetryLabelLine = ($executableScript |
+            Select-String -Pattern '^\s*apd_retry_cleanup:\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationSecondCleanupLine = ($executableScript |
+            Select-String -Pattern '^\s*RMDir\s+/r\s+"\$R6"\s*$' |
+            Where-Object { $_.LineNumber -gt $migrationRetryLabelLine } |
+            Select-Object -First 1).LineNumber
+          $migrationFindFirstLine = ($executableScript |
+            Select-String -Pattern '^\s*FindFirst\s+\$R9\s+\$R4\s+"\$R6\\\*\.\*"\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationAccessProbeLine = ($executableScript |
+            Select-String -Pattern '^\s*CreateDirectory\s+"\$R6\\\.apd-migration-access-check"\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationDoneLabelLine = ($executableScript |
+            Select-String -Pattern '^\s*apd_migration_done:\s*$' |
+            Select-Object -First 1).LineNumber
+          $migrationCleanupOrder = @(
+            $migrationExecLine, $migrationEnvClearLine, $migrationEnvClearGuardLine,
+            $migrationDeleteLine, $migrationFirstCleanupLine, $migrationRetryLabelLine,
+            $migrationSecondCleanupLine, $migrationFindFirstLine, $migrationAccessProbeLine,
+            $migrationDoneLabelLine
+          )
+          $safeMigrationCleanup = $migrationCleanupOrder.Count -eq 10 -and
+            -not ($migrationCleanupOrder | Where-Object { -not $_ })
+          if ($safeMigrationCleanup) {
+            for ($index = 1; $index -lt $migrationCleanupOrder.Count; $index++) {
+              if ($migrationCleanupOrder[$index] -le $migrationCleanupOrder[$index - 1]) {
+                $safeMigrationCleanup = $false
+                break
+              }
+            }
+          }
+          if (-not $safeMigrationCleanup -or $migrationDoneLabelLine -ge $copyLine) {
+            throw "Migration environment restore, uninstaller deletion, both cleanup attempts, residual verification and registry rescan must finish before the first File /r."
+          }
           $requiredRuntimeFiles = @(
             'AirPodsWindows.exe',
             'Animations.rcc',
