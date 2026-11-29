@@ -126,7 +126,7 @@ Stop（27B）：`04 00 04 00 17 00 | 00 00 10 00 0F 00 08 75 42 0B 08 10 10 02 1
 | 0x1A | ListeningModeConfigs | 位掩码：01=Off、02=ANC、04=Transparency、08=Adaptive（`0F`/`07`/`0B`/`0D`… 为组合） | `control_commands.md:107-109`；`AAP Definitions.md:308-376`；`AirPodsViewModel.kt:747-766`（至少保留 2 模式） |
 | 0x1F | Chime Volume | 0–100；Android 发 `[vol, 0x50]` 两字节 | `control_commands.md:126-128`；`AccessibilitySettingsScreen.kt:290-293` |
 | 0x26 | Adaptive Volume | `01` 开、`02` 关 | `control_commands.md:145-147`；`airpods_packets.h:79-87` |
-| 0x28 | Conversation Detect | `01` 开、`02` 关 | `control_commands.md:152-154`；`AAP Definitions.md:233-246` |
+| 0x28 | Conversation Detect | `01` 开、`02` 关；**开关无回显**，命令按 `Unverifiable` 结算（§11） | `control_commands.md:152-154`；`AAP Definitions.md:233-246` |
 | 0x2E | AutoANC Strength | 0–100（0=放最多噪音，100=滤更多）；UI 发 `100-slider` | `AAP Definitions.md:248-262`；`airpods_packets.h:167-176`；`AdaptiveStrengthScreen.kt:93-110` |
 | 0x30 | HRM | 单字节，值域文档未给出（demo `01`） | `control_commands.md:170-171` |
 | 0x31 | In Case Tone config | `01` 开、`02` 关 | `control_commands.md:173-175` |
@@ -188,6 +188,7 @@ Stop（27B）：`04 00 04 00 17 00 | 00 00 10 00 0F 00 08 75 42 0B 08 10 10 02 1
 
 整包 10B。**出处**：`AAP Definitions.md:123-136`；`Packets.kt:226-245`（status=data[9]）；`airpods_packets.h:96`；行为 `AirPodsService.kt:907-924`（1/2→startSpeaking、6/8/9→stopSpeaking）。
 **分歧/风险**：实现把 `06` 也当恢复、文档只写 08/09——建议 1/2=降、3/6/8/9=恢复。CA 开关状态回包 `04 00 04 00 09 00 28 [status] 00 00 00`（01 开/02 关，仅订阅后发一次，`AAP Definitions.md:137-156`）。
+**实现口径**：0x28 开关本身无回显（状态包只在请求通知后发一次），命令按 `Unverifiable`（写后 `AppliedUnconfirmed`）结算，不等待回显、不超时回滚；该状态包仅作为设备当前值的一次性基线。
 
 ## 12. ATT/GATT（0x18 / 0x1B / 0x2A）
 

@@ -62,7 +62,9 @@ HeadTrackingIntent::FlushResult HeadTrackingIntent::Flush(IHeadTrackingCommandPo
     }
 
     const auto value = static_cast<std::uint32_t>(_enabled ? 0x01 : 0x00);
-    if (_applied.has_value() && *_applied == _enabled) {
+    // A pending command may still change the device, so "already applied" only short-circuits
+    // when nothing is in flight for this generation (toggling back mid-stop must resubmit).
+    if (!_inFlightGeneration.has_value() && _applied.has_value() && *_applied == _enabled) {
         return {{}, {true, false, std::nullopt}};
     }
     if (_inFlightGeneration == _generation && _inFlightValue == value) {

@@ -2064,6 +2064,152 @@ private slots:
         QVERIFY(broker.WaitForIdle(std::chrono::seconds{1}));
     }
 
+    void ConversationalAwarenessToggleSettlesAppliedWithoutEcho()
+    {
+        using namespace Core::AAP;
+        AAPTestSupport::ManualClock clock;
+        AAPCommandBroker::Config config;
+        config.clock.now = [&clock] { return clock.Now(); };
+        config.clock.advance = [&clock](std::chrono::milliseconds delta) { clock.Advance(delta); };
+        OutcomeQueue outcomes;
+        std::atomic<size_t> sends{0};
+        AAPCommandBroker broker(
+            [&](const AAPCommand &, uint64_t, std::stop_token) {
+                ++sends;
+                return true;
+            },
+            [&](const AAPCommandOutcome &outcome) { outcomes.Push(outcome); }, config);
+        broker.BeginSession(1);
+        QVERIFY(broker.Submit({AAPCommandKind::SetConversationalAwareness, 0x01}).accepted);
+        // 0x28 state records arrive only once after notifications are requested (never on a
+        // toggle), so the write itself settles the flight as applied instead of timing out.
+        const auto outcome = outcomes.Wait();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->settlement, AAPCommandSettlement::AppliedUnconfirmed);
+        QVERIFY(!outcome->rollBackDesired);
+        QCOMPARE(sends.load(), size_t{1});
+        QCOMPARE(
+            broker.Desired(AAPCommandKind::SetConversationalAwareness),
+            std::optional<uint32_t>{0x01});
+        // Applied without evidence is never reported as confirmed.
+        QVERIFY(!broker.Confirmed(AAPCommandKind::SetConversationalAwareness).has_value());
+        broker.EndSession();
+    }
+
+    void HeadTrackingRestartAfterAppliedStopWritesAgain()
+    {
+        using namespace Core::AAP;
+        AAPTestSupport::ManualClock clock;
+        AAPCommandBroker::Config config;
+        config.clock.now = [&clock] { return clock.Now(); };
+        config.clock.advance = [&clock](std::chrono::milliseconds delta) { clock.Advance(delta); };
+        OutcomeQueue outcomes;
+        std::promise<void> firstStarted;
+        std::promise<void> stopStarted;
+        std::promise<void> restartStarted;
+        auto firstFuture = firstStarted.get_future();
+        auto stopFuture = stopStarted.get_future();
+        auto restartFuture = restartStarted.get_future();
+        size_t sends = 0;
+        AAPCommandBroker broker(
+            [&](const AAPCommand &, uint64_t, std::stop_token) {
+                switch (++sends) {
+                case 1:
+                    firstStarted.set_value();
+                    break;
+                case 2:
+                    stopStarted.set_value();
+                    break;
+                case 3:
+                    restartStarted.set_value();
+                    break;
+                default:
+                    break;
+                }
+                return true;
+            },
+            [&](const AAPCommandOutcome &outcome) { outcomes.Push(outcome); }, config);
+        broker.BeginSession(1);
+
+        QVERIFY(broker.Submit({AAPCommandKind::SetHeadTracking, 0x01}).accepted);
+        QVERIFY(firstFuture.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
+        broker.OnEcho({AAPCommandKind::SetHeadTracking, 0x01}, 1);
+        const auto start = outcomes.Wait();
+        QVERIFY(start.has_value());
+        QCOMPARE(start->settlement, AAPCommandSettlement::Confirmed);
+
+        QVERIFY(broker.Submit({AAPCommandKind::SetHeadTracking, 0x00}).accepted);
+        QVERIFY(stopFuture.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
+        const auto stop = outcomes.Wait();
+        QVERIFY(stop.has_value());
+        QCOMPARE(stop->settlement, AAPCommandSettlement::AppliedUnconfirmed);
+        // The silent stop moved the device; the old 'started' baseline must not survive it.
+        QVERIFY(!broker.Confirmed(AAPCommandKind::SetHeadTracking).has_value());
+
+        // Turning the stream back on reaches the wire even though the last echo said start.
+        QVERIFY(broker.Submit({AAPCommandKind::SetHeadTracking, 0x01}).accepted);
+        QVERIFY(restartFuture.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
+        broker.OnEcho({AAPCommandKind::SetHeadTracking, 0x01}, 1);
+        const auto restart = outcomes.Wait();
+        QVERIFY(restart.has_value());
+        QCOMPARE(restart->settlement, AAPCommandSettlement::Confirmed);
+        QCOMPARE(broker.Confirmed(AAPCommandKind::SetHeadTracking), std::optional<uint32_t>{0x01});
+    }
+
+    void ReturningToConfirmedValueDuringAFlightWritesAgain()
+    {
+        using namespace Core::AAP;
+        AAPTestSupport::ManualClock clock;
+        AAPCommandBroker::Config config;
+        config.clock.now = [&clock] { return clock.Now(); };
+        config.clock.advance = [&clock](std::chrono::milliseconds delta) { clock.Advance(delta); };
+        OutcomeQueue outcomes;
+        ManualGate gate;
+        std::promise<void> secondStarted;
+        auto secondFuture = secondStarted.get_future();
+        std::atomic<size_t> sends{0};
+        AAPCommandBroker *liveBroker = nullptr;
+        AAPCommandBroker broker(
+            [&](const AAPCommand &command, uint64_t generation, std::stop_token stop) {
+                const auto sendIndex = ++sends;
+                if (sendIndex == 1) {
+                    liveBroker->OnEcho(command, generation);
+                }
+                else if (sendIndex == 2) {
+                    secondStarted.set_value();
+                    gate.Wait(stop);
+                }
+                else {
+                    liveBroker->OnEcho(command, generation);
+                }
+                return true;
+            },
+            [&](const AAPCommandOutcome &outcome) { outcomes.Push(outcome); }, config);
+        liveBroker = &broker;
+        broker.BeginSession(1);
+
+        QVERIFY(broker.Submit({AAPCommandKind::SetNoiseControl, 0x02}).accepted);
+        const auto baseline = outcomes.Wait();
+        QVERIFY(baseline.has_value());
+        QCOMPARE(baseline->settlement, AAPCommandSettlement::Confirmed);
+
+        QVERIFY(broker.Submit({AAPCommandKind::SetNoiseControl, 0x03}).accepted);
+        QVERIFY(secondFuture.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
+        // Back to the echoed value while the 0x03 write may still reach the device.
+        QVERIFY(broker.Submit({AAPCommandKind::SetNoiseControl, 0x02}).accepted);
+        gate.Open();
+
+        const auto superseded = outcomes.Wait();
+        QVERIFY(superseded.has_value());
+        QCOMPARE(superseded->settlement, AAPCommandSettlement::Superseded);
+        const auto reconfirmed = outcomes.Wait();
+        QVERIFY(reconfirmed.has_value());
+        QCOMPARE(reconfirmed->settlement, AAPCommandSettlement::Confirmed);
+        QCOMPARE(reconfirmed->command.value, 0x02U);
+        QCOMPARE(sends.load(), size_t{3});
+        QCOMPARE(broker.Confirmed(AAPCommandKind::SetNoiseControl), std::optional<uint32_t>{0x02});
+    }
+
     void ReconnectReplaysEveryDesiredValueInStableOrder()
     {
         using namespace Core::AAP;

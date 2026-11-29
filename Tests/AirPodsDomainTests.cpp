@@ -368,6 +368,7 @@ private Q_SLOTS:
     void HeadTrackingPresentationAgreesWithCoreParser();
     void HeadTrackingViewModelThrottlesAndTracksGenerations();
     void HeadTrackingIntentReplaysStartAndStop();
+    void HeadTrackingIntentTogglingBackDuringStopResubmits();
     void HeadTrackingSettingPersistsWithoutAbiBump();
     void ConcurrentHeadTrackingTogglesKeepMirrorConsistent();
     void HeadTrackingSettlementSignalAllowsReentrantToggle();
@@ -990,6 +991,41 @@ void AirPodsDomainTests::HeadTrackingIntentReplaysStartAndStop()
     QVERIFY(!port.requests[4].enable);
     QCOMPARE(port.requests[6].generation, uint64_t{9});
     QVERIFY(port.requests[6].enable);
+}
+
+void AirPodsDomainTests::HeadTrackingIntentTogglingBackDuringStopResubmits()
+{
+    using namespace Core::AAP;
+    using Intent = HeadTrackingIntent;
+    RecordingHeadTrackingPort port;
+    Intent intent;
+    const auto confirm = [&](bool enable, std::uint64_t generation,
+                             AAPCommandSettlement settlement) {
+        AAPCommandOutcome outcome;
+        outcome.command = {AAPCommandKind::SetHeadTracking, static_cast<std::uint32_t>(enable)};
+        outcome.generation = generation;
+        outcome.settlement = settlement;
+        intent.OnCommandSettled(outcome);
+    };
+
+    intent.SetEnabled(true);
+    intent.OnTransportUp(7);
+    QCOMPARE(intent.Flush(port).action, Intent::Action::Start);
+    confirm(true, 7, AAPCommandSettlement::Confirmed);
+    QVERIFY(!intent.IsPending());
+
+    intent.SetEnabled(false);
+    QCOMPARE(intent.Flush(port).action, Intent::Action::Stop);
+    // The Stop write may already have reached the device, so the pre-stop Applied state must
+    // not swallow the toggle back: Start goes out again and the broker supersedes the Stop.
+    intent.SetEnabled(true);
+    QCOMPARE(intent.Flush(port).action, Intent::Action::Start);
+    QCOMPARE(port.requests.size(), size_t{3});
+    QVERIFY(port.requests[2].enable);
+    QCOMPARE(port.requests[2].generation, uint64_t{7});
+
+    confirm(true, 7, AAPCommandSettlement::Confirmed);
+    QVERIFY(!intent.IsPending());
 }
 
 void AirPodsDomainTests::ConcurrentHeadTrackingTogglesKeepMirrorConsistent()

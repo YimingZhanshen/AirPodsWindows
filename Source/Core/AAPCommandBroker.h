@@ -98,17 +98,18 @@ enum class AAPCommandFailure : uint8_t {
 // confirmed, no matter how long the caller waits.
 enum class AAPConfirmMode : uint8_t {
     // The device repeats the control identifier with the new value
-    // (`04 00 04 00 09 00 <id> <value> …`): 0x0D listening mode, 0x28 conversation
-    // detection, 0x26 adaptive volume, 0x0A ear-detection config, 0x2E adaptive filtering
-    // strength (when firmware emits it), and 0x38 PPE cap. A missing 0x2E echo is a timeout,
-    // never proof of success.
+    // (`04 00 04 00 09 00 <id> <value> …`): 0x0D listening mode, 0x26 adaptive volume,
+    // 0x0A ear-detection config, 0x2E adaptive filtering strength (when firmware emits it),
+    // and 0x38 PPE cap. A missing 0x2E echo is a timeout, never proof of success.
     Echo,
     // The value is only observable by asking again: the ATT write/read answer for
     // handle 0x1B (loud sound reduction), or the 0x0017 sensor stream that proves head
     // tracking actually started.
     Readback,
-    // No reply is defined or parsed: stopping head tracking (silence is not evidence).
-    // The command is applied and reported as such, but never confirmed and never timed out.
+    // No reply is defined or parsed: stopping head tracking (silence is not evidence), and
+    // toggling conversational awareness (the 0x28 state record is sent once after
+    // notifications are requested, not when the toggle is applied). The command is applied
+    // and reported as such, but never confirmed and never timed out.
     Unverifiable,
 };
 

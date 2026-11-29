@@ -27,14 +27,17 @@ const std::array<AAPConfirmMode, kAAPCommandKindCount> &AAPCommandBroker::Defaul
     // Indexed by AAPCommandKind. Echo means a same-kind/value record is required evidence;
     // 0x2E is optional on real firmware, so absence honestly becomes timeout/rollback.
     static constexpr std::array<AAPConfirmMode, kAAPCommandKindCount> kModes{
-        AAPConfirmMode::Echo,     // SetNoiseControl            0x0D
-        AAPConfirmMode::Echo,     // SetConversationalAwareness 0x28 (spec §11 reply)
-        AAPConfirmMode::Echo,     // SetPersonalizedVolume      0x26
-        AAPConfirmMode::Readback, // SetLoudSoundReduction      ATT handle 0x1B
-        AAPConfirmMode::Echo,     // SetPpeCapLevel             0x38
-        AAPConfirmMode::Echo,     // SetAdaptiveNoiseLevel      0x2E optional firmware echo
-        AAPConfirmMode::Echo,     // SetAutomaticEarDetection   0x0A
-        AAPConfirmMode::Readback, // SetHeadTracking            0x17 sensor stream
+        AAPConfirmMode::Echo, // SetNoiseControl            0x0D
+        // The 0x28 state record arrives only once after RequestNotifications, not when the
+        // toggle is applied (ntpods AAP Definitions, iOS 26 captures), so there is no echo to
+        // wait for; the write is reported as applied without confirmation.
+        AAPConfirmMode::Unverifiable, // SetConversationalAwareness 0x28
+        AAPConfirmMode::Echo,         // SetPersonalizedVolume      0x26
+        AAPConfirmMode::Readback,     // SetLoudSoundReduction      ATT handle 0x1B
+        AAPConfirmMode::Echo,         // SetPpeCapLevel             0x38
+        AAPConfirmMode::Echo,         // SetAdaptiveNoiseLevel      0x2E optional firmware echo
+        AAPConfirmMode::Echo,         // SetAutomaticEarDetection   0x0A
+        AAPConfirmMode::Readback,     // SetHeadTracking            0x17 sensor stream
     };
     return kModes;
 }
@@ -128,7 +131,8 @@ AAPCommandBroker::RecordDesiredLocked(AAPCommand command, std::stop_token stop, 
                                 _flight->generation == _generation &&
                                 _flight->command.kind == command.kind;
     const bool sameConfirmed = queueWhenOpen && _sessionOpen && _generation != 0 && !state.queued &&
-                               !sameKindFlight && state.confirmed == command.value;
+                               !sameKindFlight && state.confirmed == command.value &&
+                               state.desired == command.value;
     const bool sameOnlineFlight = sameFlight && queueWhenOpen;
     if (sameOnlineFlight || (queueWhenOpen && _sessionOpen && _generation != 0 && sameQueued) ||
         sameConfirmed)
@@ -181,11 +185,15 @@ AAPCommandBroker::RecordDesiredLocked(AAPCommand command, std::stop_token stop, 
             state.queuedStop = {};
         }
     }
+    bool supersededFlight = false;
     if (_flight && !_flight->superseded && !_flight->sessionLost &&
         _flight->generation == _generation && _flight->command.kind == command.kind &&
         !sameOnlineFlight)
     {
+        // The write already on the wire may still reach the device, so the old confirmed
+        // baseline no longer describes what the device holds.
         _flight->superseded = true;
+        supersededFlight = true;
         if (_flight->stopSource) {
             _flight->stopSource->request_stop();
         }
@@ -195,7 +203,7 @@ AAPCommandBroker::RecordDesiredLocked(AAPCommand command, std::stop_token stop, 
     // A value the device already holds needs no write; the replay path applies desires that
     // differ from the confirmed baseline, so a redundant queue entry can never be useful.
     if (!sameOnlineFlight && !replacedQueued && queueWhenOpen && _sessionOpen && _generation != 0 &&
-        !state.queued && state.confirmed != command.value)
+        !state.queued && (state.confirmed != command.value || supersededFlight))
     {
         state.queued = command.value;
         state.queuedRequestId = command.requestId;
@@ -749,6 +757,12 @@ void AAPCommandBroker::SettleLocked(
     }
     else if (!RequiresEvidence(flight.mode)) {
         outcome.settlement = AAPCommandSettlement::AppliedUnconfirmed;
+        // The record left us without evidence. If it may have moved the device away from the
+        // last confirmed value, that baseline is stale: keeping it would let dedup/replay
+        // suppress a later write back to the old value.
+        if (state.confirmed && *state.confirmed != flight.command.value) {
+            state.confirmed.reset();
+        }
     }
     else {
         outcome.settlement = AAPCommandSettlement::TimedOut;
