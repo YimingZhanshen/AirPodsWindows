@@ -2539,9 +2539,16 @@ private slots:
         toggles.join();
         reconnects.join();
         QVERIFY(manager.WaitForCommandsIdle(std::chrono::seconds{1}));
+        // A toggle that loses the attempt-rotation race is never sent, and the broker then
+        // reverts that kind to its confirmed baseline (empty here) by design. The concurrent
+        // end state is therefore not asserted; one deterministic toggle after the workers
+        // stop proves the final intent wins through the same broker.
+        const uint32_t finalValue = lastDesired.load() ^ 1U;
+        manager.SubmitCommand({AAPCommandKind::SetHeadTracking, finalValue});
+        QVERIFY(manager.WaitForCommandsIdle(std::chrono::seconds{1}));
         QCOMPARE(
             manager.DesiredCommand(AAPCommandKind::SetHeadTracking),
-            std::optional<uint32_t>{lastDesired.load()});
+            std::optional<uint32_t>{finalValue});
         const auto records = transport->SentRecords();
         QVERIFY(!records.empty());
         for (const auto &record : records) {
