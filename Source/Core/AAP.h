@@ -574,9 +574,10 @@ inline std::optional<uint8_t> GetSettingType(const std::vector<uint8_t> &data)
 // flags packet (0x4D) with `04 00 04 00 2B 00` (Docs/AAP-Protocol-Spec.md, connection
 // sequence and appendix Parse::HANDSHAKE_ACK / FEATURES_ACK). AAPMessage already accepts both
 // as complete transport records; these classifiers give them a meaning, so a connection step
-// can be recorded as "sent, waiting for the device" and only later as acknowledged. Not every
-// firmware revision answers, therefore observing an ACK is evidence when it arrives and never
-// a precondition for continuing the handshake.
+// can be recorded as "sent, waiting for the device" and only later as acknowledged. The v1.4.0
+// connection gate requires the current attempt's ACK: firmware that never answers fails the
+// handshake closed instead of continuing blindly, and real-device acceptance owns that
+// compatibility decision.
 inline bool IsHandshakeAck(const std::vector<uint8_t> &data)
 {
     return data.size() == 4 && data[0] == 0x01 && data[1] == 0x00 && data[2] == 0x04 &&
