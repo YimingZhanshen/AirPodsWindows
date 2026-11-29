@@ -2933,6 +2933,49 @@ private slots:
         recorder.EndAttempt(kFreshGeneration);
     }
 #endif
+
+    void RefusedAttReadSettlesFlightUnconfirmed()
+    {
+        // Declared before the manager so they outlive the worker thread joined by ~Manager.
+        std::atomic<int> settlements{0};
+        std::atomic<int> unconfirmed{0};
+        AAPTestSupport::ManualClock clock;
+        Core::AAP::Manager manager;
+        manager._attNowForTest = [&clock] { return clock.Now(); };
+        auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+        QVERIFY(transport->Connect(1, {}));
+        manager._transport.store(transport);
+        manager._attempt = Core::AAP::AAPAttempt{1, 35};
+        manager._connected = true;
+        manager._commandBroker->BeginSession(35);
+        manager._attPathState.store(Core::AAP::AttPathState::Confirmed);
+        Core::AAP::Callbacks callbacks;
+        callbacks.onCommandSettled = [&](const Core::AAP::AAPCommandOutcome &outcome,
+                                         const Core::AAP::AAPAttempt &) {
+            ++settlements;
+            if (outcome.settlement == Core::AAP::AAPCommandSettlement::AppliedUnconfirmed) {
+                ++unconfirmed;
+            }
+        };
+        manager.SetCallbacks(std::move(callbacks));
+        // Arm a read that never answers, then let it expire.
+        QVERIFY(manager.AcquireAttRead(manager._attempt, 0, {}) != 0);
+        clock.Advance(2s);
+
+        const Core::AAP::AAPCommand command{Core::AAP::AAPCommandKind::SetLoudSoundReduction, 0x01};
+        QVERIFY(manager.SubmitCommand(command).accepted);
+        // Only the write goes out; the refused readback makes the flight settle as applied
+        // without confirmation instead of waiting out the echo window.
+        QVERIFY(transport->WaitForRecordCount(1, std::chrono::seconds{1}));
+        QTRY_COMPARE(unconfirmed.load(), 1);
+        QCOMPARE(settlements.load(), 1);
+        QCOMPARE(transport->RecordCount(), size_t{1});
+        QVERIFY(!manager.HasPendingCommand(command.kind));
+        QVERIFY(!manager.ConfirmedCommand(command.kind).has_value());
+        manager._connected = false;
+        manager._transport.store(nullptr);
+        manager._commandBroker->EndSession();
+    }
 };
 
 QTEST_GUILESS_MAIN(AAPTransportTests)
