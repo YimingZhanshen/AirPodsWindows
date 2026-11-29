@@ -437,7 +437,7 @@ Profitez bien de tout ça.</translation>
     <name>MainWindow</name>
     <message>
         <source>AirPodsWindows information</source>
-        <translation>AirPodsWindows information</translation>
+        <translation>Informations sur AirPodsWindows</translation>
     </message>
 </context>
 <context>

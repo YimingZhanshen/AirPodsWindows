@@ -54,7 +54,9 @@ After building with `APD_BUILD_TESTS=ON`, run from the repository root:
 ctest --test-dir Build -C RelWithDebInfo --output-on-failure
 ```
 
-CTest runs the domain, quick-connect, animation, and UI rendering suites registered in
-[Tests/CMakeLists.txt](/Tests/CMakeLists.txt). Animation and UI rendering tests need an
-interactive Windows desktop; animation tests also use the Windows multimedia backend.
-Qt runtime DLLs must be deployed beside the test executables or available on `PATH`.
+CTest registers nine suites in [Tests/CMakeLists.txt](/Tests/CMakeLists.txt): domain, quick-connect,
+AAP protocol, MagicAAP, AAP connection state machine, AAP transport, AAP manager worker, animation,
+and UI rendering. It also registers 28 rendering entries at four display scale factors.
+Animation and UI rendering tests need an interactive Windows desktop; animation tests also use
+the Windows multimedia backend. Qt runtime DLLs must be deployed beside the test executables or
+available on `PATH`.
