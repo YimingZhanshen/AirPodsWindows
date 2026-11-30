@@ -137,7 +137,8 @@ AAPMessage::ValidationResult AAPMessage::Validate(std::span<const uint8_t> recor
     case 0x0017: // Head tracking/sensor commands carry a declared payload length at bytes
                  // 10-11. The smallest legal command (the 27-byte DEVMOTION6 start/stop)
                  // carries 15 payload bytes, so a smaller declaration is truncated.
-                 // Identified sensor records are >=70 bytes.
+                 // Identified sensor records are >=70 bytes; Pro 3 firmware 9B47 declares 0x43
+                 // (a 79-byte record) and is checked by the declared length below.
         minimumSize = 27;
         if (record.size() >= 12 && record[11] == 0x00 && (record[10] == 0x44 || record[10] == 0x45))
         {

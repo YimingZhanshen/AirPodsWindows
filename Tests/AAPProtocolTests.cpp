@@ -919,6 +919,39 @@ private slots:
         QVERIFY(!ParseHeadTrackingData(frame).has_value());
     }
 
+    // AirPods Pro 3 firmware 9B47 streams 79-byte pose records whose length byte at [10] is
+    // 0x43 (67-byte payload), not the 0x44/0x45 seen on iOS 26.5. The pose fields keep their
+    // offsets, so the classifier must accept the new length without loosening the layout.
+    void HeadTrackingParserAcceptsPro3RecordLength()
+    {
+        std::vector<uint8_t> frame(79, 0x00);
+        constexpr std::array<uint8_t, 10> prefix{0x04, 0x00, 0x04, 0x00, 0x17,
+                                                 0x00, 0x00, 0x00, 0x10, 0x00};
+        std::copy(prefix.begin(), prefix.end(), frame.begin());
+        frame[10] = 0x43;
+        auto writeInt16 = [&frame](size_t offset, int16_t value) {
+            frame[offset] = static_cast<uint8_t>(value & 0xFF);
+            frame[offset + 1] = static_cast<uint8_t>((value >> 8) & 0xFF);
+        };
+        writeInt16(43, 0x1234);
+        writeInt16(45, -2);
+        writeInt16(47, 0x7FFF);
+        writeInt16(51, -32768);
+        writeInt16(53, 42);
+
+        auto result = ParseHeadTrackingData(frame);
+        QVERIFY(result.has_value());
+        QCOMPARE(result->orientation1, int16_t(0x1234));
+        QCOMPARE(result->orientation2, int16_t(-2));
+        QCOMPARE(result->orientation3, int16_t(0x7FFF));
+        QCOMPARE(result->horizontalAcceleration, int16_t(-32768));
+        QCOMPARE(result->verticalAcceleration, int16_t(42));
+
+        // Only the observed stream lengths are poses; an unknown byte must stay rejected.
+        frame[10] = 0x46;
+        QVERIFY(!ParseHeadTrackingData(frame).has_value());
+    }
+
     //////////////////////////////////////////////////
     // Device information records (opcode 0x001D, blueprint 2.1)
     //

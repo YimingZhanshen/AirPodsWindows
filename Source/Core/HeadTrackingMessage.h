@@ -58,9 +58,11 @@ inline bool IsHeadTrackingStreamRecord(std::span<const std::uint8_t> packet) noe
         }
     }
 
-    // 0x44/0x45 are the documented sensor subcodes. The remaining byte is reserved and must be
-    // zero; accepting an arbitrary subcode would turn malformed or future commands into poses.
-    return packet[11] == 0x00 && (packet[10] == 0x44 || packet[10] == 0x45);
+    // Byte 10 is the declared record length: AirPods Pro 3 firmware 9B47 streams 79-byte poses
+    // with 0x43 (67-byte payload), while the iOS 26.5 captures used 0x44/0x45. The reserved byte
+    // must stay zero; accepting an arbitrary value would turn malformed or future commands into
+    // poses.
+    return packet[11] == 0x00 && (packet[10] == 0x43 || packet[10] == 0x44 || packet[10] == 0x45);
 }
 
 inline std::int16_t

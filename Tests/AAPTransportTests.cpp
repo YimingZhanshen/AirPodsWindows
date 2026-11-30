@@ -607,15 +607,28 @@ private slots:
     void HeadTrackingSensorRejectsTruncatedRecords()
     {
         using Core::AAP::AAPMessage;
-        auto sensor = std::vector<uint8_t>(70, 0x00);
+        // Pro 3 firmware 9B47 declares a 67-byte payload (0x43); the frame is 12 header bytes
+        // plus that payload.
+        auto sensor = std::vector<uint8_t>(79, 0x00);
         sensor[0] = 0x04;
         sensor[2] = 0x04;
         sensor[4] = 0x17;
-        sensor[10] = 0x44;
+        sensor[10] = 0x43;
         QCOMPARE(AAPMessage::Validate(sensor), AAPMessage::ValidationResult::Valid);
 
-        sensor.resize(69);
+        sensor.resize(78);
         QCOMPARE(AAPMessage::Validate(sensor), AAPMessage::ValidationResult::TruncatedAap);
+
+        // Older firmware used 0x44/0x45 with a fixed 70-byte floor.
+        auto legacy = std::vector<uint8_t>(70, 0x00);
+        legacy[0] = 0x04;
+        legacy[2] = 0x04;
+        legacy[4] = 0x17;
+        legacy[10] = 0x44;
+        QCOMPARE(AAPMessage::Validate(legacy), AAPMessage::ValidationResult::Valid);
+
+        legacy.resize(69);
+        QCOMPARE(AAPMessage::Validate(legacy), AAPMessage::ValidationResult::TruncatedAap);
     }
 
     // 0x17 commands carry their payload length at bytes 10-11 instead of a fixed floor: the
