@@ -165,6 +165,11 @@ SettingsWindow::SettingsWindow(
 
     _ui.setupUi(this);
 
+    // 0x38 is a device state on the observed firmware (Pro 3 9B47 sends 82 and ignores writes),
+    // so the cap slider cannot be made truthful yet. Hide it until a writable path is verified;
+    // the setting field stays for ABI compatibility.
+    _ui.cardPpeCapLevel->setVisible(false);
+
     // Navigation pane + stacked pages replace the former tab widget. The last page is Debug.
     const auto debugPageIndex = _ui.navList->count() - 1;
     APD_ASSERT(debugPageIndex == _ui.pages->count() - 1);
