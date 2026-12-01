@@ -164,19 +164,19 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Off</source>
-        <translation type="unfinished"></translation>
+        <translation>オフ</translation>
     </message>
     <message>
         <source>Noise Cancellation</source>
-        <translation type="unfinished"></translation>
+        <translation>ノイズキャンセリング</translation>
     </message>
     <message>
         <source>Transparency</source>
-        <translation type="unfinished"></translation>
+        <translation>透過モード</translation>
     </message>
     <message>
         <source>Adaptive</source>
-        <translation type="unfinished"></translation>
+        <translation>アダプティブ</translation>
     </message>
     <message>
         <source>Export diagnostics</source>
@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>音量を上げる</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>自動的にアップデートを確認する</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>バッテリー残量低下の通知</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>通知のしきい値</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -295,7 +307,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Noise Control</source>
-        <translation type="unfinished"></translation>
+        <translation>ノイズコントロール</translation>
     </message>
     <message>
         <source>Off</source>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows がデバイスの接続を変更しませんでした。もう一度お試しください。</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>ノイズコントロールを順に切り替える</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Bluetooth 設定</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>診断情報をエクスポート</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Windows の Bluetooth 設定を開けませんでした。</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>バッテリー残量低下</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>バッテリー残量が %1% です。</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>このバージョンのリリースノートはありません</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>自動アップデートを完了できませんでした。新しいバージョンを手動でダウンロードしてインストールするか、このウィンドウを閉じて AirPodsDesktop を引き続きご利用ください。</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>自動アップデートを完了できませんでした。新しいバージョンを手動でダウンロードしてインストールするか、このウィンドウを閉じて AirPodsWindows を引き続きご利用ください。</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -489,31 +525,31 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
     <message>
         <source>Unknown</source>
-        <translation type="unfinished"></translation>
+        <translation>不明</translation>
     </message>
     <message>
         <source>Enabled</source>
-        <translation type="unfinished"></translation>
+        <translation>有効</translation>
     </message>
     <message>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>無効</translation>
     </message>
     <message>
         <source>Automatically lowers media volume when you start speaking (AirPods Pro/Max only).</source>
-        <translation type="unfinished"></translation>
+        <translation>話し始めると自動的にメディアの音量を下げます（AirPods Pro/Max のみ）。</translation>
     </message>
     <message>
         <source>Adjusts media volume based on your environment and listening habits.</source>
-        <translation type="unfinished"></translation>
+        <translation>周囲の環境と聴取の傾向に合わせてメディアの音量を調整します。</translation>
     </message>
     <message>
         <source>Protects your hearing by reducing loud sounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>大きな音を抑えて聴力を保護します。</translation>
     </message>
     <message>
         <source>Current noise control mode (1=Off, 2=ANC, 3=Transparency, 4=Adaptive).</source>
-        <translation type="unfinished"></translation>
+        <translation>現在のノイズコントロールモード（1=オフ、2=ANC、3=透過モード、4=アダプティブ）。</translation>
     </message>
     <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>最後の接続に失敗しました: 選択したイヤホンに対応する正確な MagicAAP インターフェースを開けませんでした。イヤホンを使用しているアプリを閉じて、再接続してください。別のデバイスは選択されません。</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>1 時間に 1 回 GitHub で新しいバージョンを確認し、見つかるとお知らせします。オフにすると、アップデートの確認と通知を停止します。</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>AirPod またはケースのバッテリー残量が下のレベルまで下がると通知を表示します。アラートは残量が下がるたびに 1 回だけ表示され、バッテリーが回復すると再び有効になります。</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>通知を表示するバッテリー残量（5～50%）。</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -711,11 +759,11 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
 <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;オープンソースの &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;リポジトリ&lt;/span&gt;&lt;/a&gt; で公開されており、&lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; の下でライセンスされています。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 <message>
         <source>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. All rights reserved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. 無断複写・転載を禁じます。</translation>
     </message>
 <message>
         <source>Display battery on taskbar</source>
@@ -775,19 +823,19 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
 <message>
         <source>Conversational awareness</source>
-        <translation type="unfinished"></translation>
+        <translation>会話認識</translation>
     </message>
 <message>
         <source>Personalized volume</source>
-        <translation type="unfinished"></translation>
+        <translation>パーソナライズドボリューム</translation>
     </message>
 <message>
         <source>Reduce loud sounds</source>
-        <translation type="unfinished"></translation>
+        <translation>大きな音を軽減</translation>
     </message>
 <message>
         <source>Noise control mode</source>
-        <translation type="unfinished"></translation>
+        <translation>ノイズコントロールモード</translation>
     </message>
 <message>
         <source>Connect automatically when audio starts playing</source>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>閉じる</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>ダウンロードが遅い場合は、アップデートを手動でダウンロードできます。手動ダウンロードに切り替えると AirPodsDesktop は終了します。</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>ダウンロードが遅い場合は、アップデートを手動でダウンロードできます。手動ダウンロードに切り替えると AirPodsWindows は終了します。</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - 最後の読み取りは%2秒前</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>ニュートラルに設定</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>生値を表示</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>生値を非表示</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>相対姿勢（未キャリブレーション）</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>絶対姿勢（未キャリブレーション）</translation>
     </message>
 </context>
 </TS>

@@ -226,6 +226,18 @@ Disfrútalo.</translation>
             <source>Volume up</source>
             <translation>Subir volumen</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Buscar actualizaciones automáticamente</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Notificación de batería baja</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Umbral de notificación</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Disfrútalo.</translation>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows no pudo cambiar la conexión del dispositivo. Inténtalo de nuevo.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Alternar modos de control de ruido</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Configuración de Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Exportar diagnóstico</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>No se pudo abrir la configuración de Bluetooth de Windows.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Batería baja</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Una batería está al %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Disfrútalo.</translation>
         <translation>Esta versión no tiene notas</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>No se ha podido completar la actualización automática. Descarga e instala la nueva versión manualmente, o cierra esta ventana para seguir usando AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>No se ha podido completar la actualización automática. Descarga e instala la nueva versión manualmente, o cierra esta ventana para seguir usando AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ Primero debes emparejar tus AirPods en la configuración de Bluetooth de Windows
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Error en la última conexión: no se pudo abrir la interfaz MagicAAP exacta de los auriculares seleccionados. Cierra las aplicaciones que usen los auriculares y vuelve a conectar; no se seleccionará otro dispositivo.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Comprueba GitHub una vez por hora en busca de una versión más reciente y te avisa cuando hay una disponible. Desactiva esta opción para detener las comprobaciones de actualizaciones y las notificaciones.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Muestra una notificación cuando la batería de un AirPod o del estuche baja al nivel indicado abajo. El aviso se activa una vez por cada bajada y se rearma cuando la batería se recupera.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Nivel de batería que activa la notificación (5-50 %).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -945,8 +993,8 @@ Primero debes emparejar tus AirPods en la configuración de Bluetooth de Windows
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Si la descarga va lenta, puedes descargar la actualización manualmente. AirPodsDesktop se cerrará al cambiar a la descarga manual.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Si la descarga va lenta, puedes descargar la actualización manualmente. AirPodsWindows se cerrará al cambiar a la descarga manual.</translation>
     </message>
 </context>
 <context>
@@ -1022,6 +1070,26 @@ Primero debes emparejar tus AirPods en la configuración de Bluetooth de Windows
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - última lectura hace %2 s</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Establecer como neutro</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Mostrar valores sin procesar</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Ocultar valores sin procesar</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Pose relativa, sin calibrar</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Pose absoluta, sin calibrar</translation>
     </message>
 </context>
 </TS>

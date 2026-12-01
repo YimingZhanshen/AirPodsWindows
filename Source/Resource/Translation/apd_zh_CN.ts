@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>提高音量</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>自动检查更新</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>低电量通知</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>通知阈值</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows 拒绝更改设备连接。请重试。</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>循环切换降噪控制</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>蓝牙设置</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>导出诊断信息</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>无法打开 Windows 蓝牙设置。</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>电量不足</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>电池电量已降至 %1%。</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>此版本没有发行说明</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>无法完成自动更新。请手动下载并安装新版本，或关闭此窗口以继续使用 AirPodsDesktop。</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>无法完成自动更新。请手动下载并安装新版本，或关闭此窗口以继续使用 AirPodsWindows。</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>上次连接失败：无法打开所选耳机对应的确切 MagicAAP 接口。请关闭使用耳机的应用后重新连接；不会选择其他设备。</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>每小时检查一次 GitHub 是否有新版本，并在有新版本时通知您。关闭此项将停止检查更新和接收通知。</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>当 AirPod 或电池仓的电量降至下方设定的水平时显示通知。每次电量下降只提醒一次，电量恢复后会重新启用提醒。</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>触发通知的电量水平（5-50%）。</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>如果下载缓慢，您可以改为手动下载。切换到手动下载时，AirPodsDesktop 将会关闭。</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>如果下载缓慢，您可以改为手动下载。切换到手动下载时，AirPodsWindows 将会关闭。</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - 最后一次读数在 %2 秒前</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>设为基准</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>显示原始值</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>隐藏原始值</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>相对姿态，未校准</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>绝对姿态，未校准</translation>
     </message>
 </context>
 </TS>

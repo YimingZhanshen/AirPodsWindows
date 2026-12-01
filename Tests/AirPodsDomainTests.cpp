@@ -456,6 +456,8 @@ private Q_SLOTS:
     void AdaptiveNoiseTranslationsAreCompleteInAllCatalogs();
     void HeadTrackingTranslationsAreComplete_data();
     void HeadTrackingTranslationsAreComplete();
+    void FiveLocalesMatchTheReferenceCatalog_data();
+    void FiveLocalesMatchTheReferenceCatalog();
     void EarDetectionSensitivityTranslationsAreComplete();
     void HebrewUpdateWindowTranslationsAreFinished_data();
     void HebrewUpdateWindowTranslationsAreFinished();
@@ -4355,8 +4357,13 @@ void AirPodsDomainTests::HeadTrackingTranslationsAreComplete()
         "-",
         "Session %1",
         "Last reading %1 s ago",
-        "%1 - last reading %2 s ago"};
-    QCOMPARE(expectedSources.size(), 20);
+        "%1 - last reading %2 s ago",
+        "Set as neutral",
+        "Show raw values",
+        "Hide raw values",
+        "Relative pose, not calibrated",
+        "Absolute pose, not calibrated"};
+    QCOMPARE(expectedSources.size(), 25);
 
     QFile catalog{QString{APD_SOURCE_DIR} + "/Source/Resource/Translation/apd_" + locale + ".ts"};
     QVERIFY(catalog.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -4401,6 +4408,117 @@ void AirPodsDomainTests::HeadTrackingTranslationsAreComplete()
     QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
     for (const auto &expected : expectedSources) {
         QCOMPARE(matches[expected], 1);
+    }
+}
+
+void AirPodsDomainTests::FiveLocalesMatchTheReferenceCatalog_data()
+{
+    QTest::addColumn<QString>("locale");
+    for (const auto *locale : {"de_DE", "fr_FR", "ja_JP", "ko_KR", "ru_RU"}) {
+        QTest::newRow(locale) << locale;
+    }
+}
+
+namespace {
+
+struct CatalogEntry {
+    QString translation;
+    bool unfinished{false};
+};
+
+QMap<QString, CatalogEntry> LoadCatalog(const QString &fileName)
+{
+    QMap<QString, CatalogEntry> entries;
+    QFile file{fileName};
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return entries;
+    }
+    QXmlStreamReader xml{&file};
+    QString context;
+    QString source;
+    QString translation;
+    bool unfinished = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) {
+            if (xml.name() == QStringLiteral("context")) {
+                context.clear();
+            }
+            else if (xml.name() == QStringLiteral("name")) {
+                context = xml.readElementText();
+            }
+            else if (xml.name() == QStringLiteral("message")) {
+                source.clear();
+                translation.clear();
+                unfinished = false;
+            }
+            else if (xml.name() == QStringLiteral("source")) {
+                source = xml.readElementText();
+            }
+            else if (xml.name() == QStringLiteral("translation")) {
+                unfinished =
+                    xml.attributes().value(QStringLiteral("type")) == QStringLiteral("unfinished");
+                translation = xml.readElementText();
+            }
+        }
+        else if (xml.isEndElement() && xml.name() == QStringLiteral("message")) {
+            entries.insert(context + QLatin1Char('\n') + source, {translation, unfinished});
+        }
+    }
+    return entries;
+}
+
+} // namespace
+
+void AirPodsDomainTests::FiveLocalesMatchTheReferenceCatalog()
+{
+    QFETCH(QString, locale);
+    const QString dir = QString{APD_SOURCE_DIR} + "/Source/Resource/Translation/";
+
+    // New settings/UX strings must be present (and finished) even before a locale-wide sweep.
+    const std::array<std::pair<const char *, const char *>, 12> expected{
+        std::pair{"QObject",
+                  "Checks GitHub once an hour for a newer version and lets you know when one is "
+                  "available. Turn this off to stop update checks and notifications."},
+        std::pair{"QObject",
+                  "Shows a notification when an AirPod or the case battery falls to the level "
+                  "below. The alert fires once per drop and rearms after the battery recovers."},
+        std::pair{"QObject", "Battery level that triggers the notification (5-50%)."},
+        std::pair{"Gui::SettingsWindow", "Check for updates automatically"},
+        std::pair{"Gui::SettingsWindow", "Low battery notification"},
+        std::pair{"Gui::SettingsWindow", "Notification threshold"},
+        std::pair{"Gui::TrayIcon", "Cycle Noise Control"},
+        std::pair{"Gui::TrayIcon", "Bluetooth settings"},
+        std::pair{"Gui::TrayIcon", "Export diagnostics"},
+        std::pair{"Gui::TrayIcon", "Could not open Windows Bluetooth settings."},
+        std::pair{"Gui::TrayIcon", "Battery low"},
+        std::pair{"Gui::TrayIcon", "A battery is at %1%."},
+    };
+
+    const auto reference = LoadCatalog(dir + "apd_zh_CN.ts");
+    QVERIFY(!reference.isEmpty());
+    for (const auto &[context, source] : expected) {
+        const auto key =
+            QString::fromUtf8(context) + QLatin1Char('\n') + QString::fromUtf8(source);
+        QVERIFY2(reference.contains(key), qPrintable(key));
+        QVERIFY2(!reference.value(key).unfinished, qPrintable(key));
+        QVERIFY2(!reference.value(key).translation.trimmed().isEmpty(), qPrintable(key));
+    }
+
+    const auto entries = LoadCatalog(dir + "apd_" + locale + ".ts");
+    QVERIFY(!entries.isEmpty());
+    for (const auto &[context, source] : expected) {
+        const auto key =
+            QString::fromUtf8(context) + QLatin1Char('\n') + QString::fromUtf8(source);
+        QVERIFY2(entries.contains(key), qPrintable(locale + " missing: " + key));
+        QVERIFY2(!entries.value(key).unfinished, qPrintable(locale + " unfinished: " + key));
+        QVERIFY2(
+            !entries.value(key).translation.trimmed().isEmpty(),
+            qPrintable(locale + " empty: " + key));
+    }
+    // The whole catalog must be finished, not just this release's new strings.
+    for (const auto &[key, entry] : entries) {
+        QVERIFY2(!entry.unfinished, qPrintable(locale + " unfinished: " + key));
     }
 }
 

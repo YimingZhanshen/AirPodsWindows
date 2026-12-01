@@ -164,19 +164,19 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Off</source>
-        <translation type="unfinished"></translation>
+        <translation>꺼짐</translation>
     </message>
     <message>
         <source>Noise Cancellation</source>
-        <translation type="unfinished"></translation>
+        <translation>노이즈 캔슬링</translation>
     </message>
     <message>
         <source>Transparency</source>
-        <translation type="unfinished"></translation>
+        <translation>주변음 모드</translation>
     </message>
     <message>
         <source>Adaptive</source>
-        <translation type="unfinished"></translation>
+        <translation>적응형</translation>
     </message>
     <message>
         <source>Export diagnostics</source>
@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>음량 높이기</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>업데이트 자동 확인</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>배터리 부족 알림</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>알림 기준</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -295,7 +307,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Noise Control</source>
-        <translation type="unfinished"></translation>
+        <translation>노이즈 제어</translation>
     </message>
     <message>
         <source>Off</source>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows가 기기 연결을 변경하지 못했습니다. 다시 시도하세요.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>노이즈 제어 순환</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Bluetooth 설정</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>진단 정보 내보내기</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Windows Bluetooth 설정을 열지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>배터리 부족</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>배터리가 %1%입니다.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>이 버전에 대한 릴리스 노트가 없습니다</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>자동 업데이트를 완료할 수 없습니다. 새 버전을 직접 다운로드하여 설치하거나, 이 창을 닫고 AirPodsDesktop을 계속 사용하세요.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>자동 업데이트를 완료할 수 없습니다. 새 버전을 직접 다운로드하여 설치하거나, 이 창을 닫고 AirPodsWindows를 계속 사용하세요.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -489,31 +525,31 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
     </message>
     <message>
         <source>Unknown</source>
-        <translation type="unfinished"></translation>
+        <translation>알 수 없음</translation>
     </message>
     <message>
         <source>Enabled</source>
-        <translation type="unfinished"></translation>
+        <translation>활성화됨</translation>
     </message>
     <message>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>비활성화됨</translation>
     </message>
     <message>
         <source>Automatically lowers media volume when you start speaking (AirPods Pro/Max only).</source>
-        <translation type="unfinished"></translation>
+        <translation>말을 시작하면 미디어 볼륨을 자동으로 낮춥니다(AirPods Pro/Max 전용).</translation>
     </message>
     <message>
         <source>Adjusts media volume based on your environment and listening habits.</source>
-        <translation type="unfinished"></translation>
+        <translation>주변 환경과 청취 습관에 따라 미디어 볼륨을 조정합니다.</translation>
     </message>
     <message>
         <source>Protects your hearing by reducing loud sounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>큰 소리를 줄여 청력을 보호합니다.</translation>
     </message>
     <message>
         <source>Current noise control mode (1=Off, 2=ANC, 3=Transparency, 4=Adaptive).</source>
-        <translation type="unfinished"></translation>
+        <translation>현재 노이즈 제어 모드(1=꺼짐, 2=ANC, 3=주변음 모드, 4=적응형).</translation>
     </message>
     <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
@@ -639,6 +675,18 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>마지막 연결에 실패했습니다. 선택한 이어폰의 정확한 MagicAAP 인터페이스를 열지 못했습니다. 이어폰을 사용하는 앱을 닫고 다시 연결하세요. 다른 기기는 선택되지 않습니다.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>한 시간에 한 번 GitHub에서 새 버전을 확인하고, 새 버전이 있으면 알려줍니다. 업데이트 확인과 알림을 중지하려면 이 기능을 끄세요.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>AirPod 또는 충전 케이스의 배터리가 아래 수준으로 떨어지면 알림을 표시합니다. 알림은 한 번 떨어질 때마다 한 번만 표시되며, 배터리가 회복되면 다시 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>알림을 표시하는 배터리 수준(5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -711,11 +759,11 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
     </message>
 <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;오픈 소스 &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;저장소&lt;/span&gt;&lt;/a&gt;이며 &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; 라이선스로 배포됩니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 <message>
         <source>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. All rights reserved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. 모든 권리 보유.</translation>
     </message>
 <message>
         <source>Display battery on taskbar</source>
@@ -775,19 +823,19 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
     </message>
 <message>
         <source>Conversational awareness</source>
-        <translation type="unfinished"></translation>
+        <translation>대화 인식</translation>
     </message>
 <message>
         <source>Personalized volume</source>
-        <translation type="unfinished"></translation>
+        <translation>개인 맞춤형 볼륨</translation>
     </message>
 <message>
         <source>Reduce loud sounds</source>
-        <translation type="unfinished"></translation>
+        <translation>큰 소리 줄이기</translation>
     </message>
 <message>
         <source>Noise control mode</source>
-        <translation type="unfinished"></translation>
+        <translation>노이즈 제어 모드</translation>
     </message>
 <message>
         <source>Connect automatically when audio starts playing</source>
@@ -941,8 +989,8 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
         <translation>닫기</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>다운로드가 느리면 업데이트를 수동으로 다운로드할 수 있습니다. 수동 다운로드로 전환하면 AirPodsDesktop이 종료됩니다.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>다운로드가 느리면 업데이트를 수동으로 다운로드할 수 있습니다. 수동 다운로드로 전환하면 AirPodsWindows가 종료됩니다.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ Windows의 Bluetooth 설정에서 AirPods을 페어링해야 합니다.</transla
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - 마지막 측정 %2초 전</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>중립으로 설정</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>원시 값 표시</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>원시 값 숨기기</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>상대 자세, 보정되지 않음</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>절대 자세, 보정되지 않음</translation>
     </message>
 </context>
 </TS>

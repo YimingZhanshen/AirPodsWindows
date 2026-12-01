@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>افزایش صدا</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>بررسی خودکار به‌روزرسانی‌ها</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>اعلان باتری کم</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>آستانه اعلان</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>ویندوز اتصال دستگاه را تغییر نداد. دوباره تلاش کنید.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>چرخش حالت کنترل نویز</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>تنظیمات بلوتوث</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>صدور اطلاعات تشخیصی</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>باز کردن تنظیمات بلوتوث ویندوز ممکن نشد.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>باتری کم</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>شارژ یکی از باتری‌ها %1٪ است.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>برای این نسخه یادداشت انتشاری وجود نداره</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>به‌روزرسانی خودکار کامل نشد. لطفاً نسخه جدید رو دستی دانلود و نصب کن، یا این پنجره رو ببند تا به استفاده از AirPodsDesktop ادامه بدی.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>به‌روزرسانی خودکار کامل نشد. لطفاً نسخه جدید رو دستی دانلود و نصب کن، یا این پنجره رو ببند تا به استفاده از AirPodsWindows ادامه بدی.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>آخرین اتصال ناموفق بود: رابط MagicAAP دقیق برای ایربادهای انتخاب‌شده باز نشد. برنامه‌هایی که از ایربادها استفاده می‌کنند را ببندید و دوباره متصل شوید؛ دستگاه دیگری انتخاب نمی‌شود.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>ساعت‌یک‌بار GitHub را برای یافتن نسخه جدیدتر بررسی می‌کند و وقتی نسخه‌ای موجود باشد به تو اطلاع می‌دهد. برای توقف بررسی‌های به‌روزرسانی و اعلان‌ها این گزینه را خاموش کن.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>وقتی شارژ یکی از ایرپادها یا کیس شارژ به سطح زیر برسد اعلانی نشان می‌دهد. این هشدار برای هر کاهش یک‌بار صادر می‌شود و پس از بازگشت شارژ باتری دوباره آماده می‌شود.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>سطح باتری که اعلان را فعال می‌کند (۵-۵۰٪).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -945,8 +993,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>بستن</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>اگه دانلود کنده، می‌تونی به‌روزرسانی رو دستی دانلود کنی. وقتی دانلود دستی رو انتخاب کنی، AirPodsDesktop بسته می‌شه.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>اگه دانلود کنده، می‌تونی به‌روزرسانی رو دستی دانلود کنی. وقتی دانلود دستی رو انتخاب کنی، AirPodsWindows بسته می‌شه.</translation>
     </message>
 </context>
 <context>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - آخرین خوانش %2 ثانیه پیش</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>تنظیم به‌عنوان حالت خنثی</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>نمایش مقادیر خام</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>پنهان کردن مقادیر خام</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>وضعیت نسبی، کالیبره‌نشده</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>وضعیت مطلق، کالیبره‌نشده</translation>
     </message>
 </context>
 </TS>

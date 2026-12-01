@@ -164,19 +164,19 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Off</source>
-        <translation type="unfinished"></translation>
+        <translation>Выкл.</translation>
     </message>
     <message>
         <source>Noise Cancellation</source>
-        <translation type="unfinished"></translation>
+        <translation>Шумоподавление</translation>
     </message>
     <message>
         <source>Transparency</source>
-        <translation type="unfinished"></translation>
+        <translation>Прозрачность</translation>
     </message>
     <message>
         <source>Adaptive</source>
-        <translation type="unfinished"></translation>
+        <translation>Адаптивный</translation>
     </message>
     <message>
         <source>Export diagnostics</source>
@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>Увеличить громкость</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Проверять обновления автоматически</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Уведомление о низком заряде</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Порог уведомления</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -295,7 +307,7 @@ Enjoy it all.</source>
     </message>
     <message>
         <source>Noise Control</source>
-        <translation type="unfinished"></translation>
+        <translation>Управление шумом</translation>
     </message>
     <message>
         <source>Off</source>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows отказал в изменении подключения устройства. Повторите попытку.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Переключение режимов управления шумом</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Настройки Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Экспорт диагностики</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Не удалось открыть настройки Bluetooth в Windows.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Низкий заряд</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Заряд одного из элементов: %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>Для этой версии нет примечаний к выпуску</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Не удалось завершить автоматическое обновление. Скачайте и установите новую версию вручную или закройте это окно, чтобы продолжить использовать AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Не удалось завершить автоматическое обновление. Скачайте и установите новую версию вручную или закройте это окно, чтобы продолжить использовать AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -489,31 +525,31 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
     <message>
         <source>Unknown</source>
-        <translation type="unfinished"></translation>
+        <translation>Неизвестно</translation>
     </message>
     <message>
         <source>Enabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Включено</translation>
     </message>
     <message>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Отключено</translation>
     </message>
     <message>
         <source>Automatically lowers media volume when you start speaking (AirPods Pro/Max only).</source>
-        <translation type="unfinished"></translation>
+        <translation>Автоматически уменьшает громкость мультимедиа, когда вы начинаете говорить (только AirPods Pro/Max).</translation>
     </message>
     <message>
         <source>Adjusts media volume based on your environment and listening habits.</source>
-        <translation type="unfinished"></translation>
+        <translation>Настраивает громкость мультимедиа с учётом окружающей обстановки и ваших привычек прослушивания.</translation>
     </message>
     <message>
         <source>Protects your hearing by reducing loud sounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>Защищает ваш слух, снижая громкость громких звуков.</translation>
     </message>
     <message>
         <source>Current noise control mode (1=Off, 2=ANC, 3=Transparency, 4=Adaptive).</source>
-        <translation type="unfinished"></translation>
+        <translation>Текущий режим управления шумом (1=Выкл., 2=ANC, 3=Прозрачность, 4=Адаптивный).</translation>
     </message>
     <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Последнее подключение не удалось: не удалось открыть точный интерфейс MagicAAP для выбранных наушников. Закройте приложения, использующие наушники, и подключитесь снова; другое устройство не будет выбрано.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Раз в час проверяет GitHub на наличие более новой версии и сообщает, когда она появляется. Отключите, чтобы прекратить проверки обновлений и уведомления.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Показывает уведомление, когда заряд AirPod или футляра падает до указанного ниже уровня. Уведомление срабатывает один раз при каждом снижении и снова активируется после восстановления заряда.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Уровень заряда, при котором срабатывает уведомление (5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -723,11 +771,11 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
 <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Открытый &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;репозиторий&lt;/span&gt;&lt;/a&gt; с исходным кодом, распространяется по лицензии &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 <message>
         <source>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. All rights reserved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. Все права защищены.</translation>
     </message>
 <message>
         <source>Connect the selected device on a tray icon click</source>
@@ -775,19 +823,19 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     </message>
 <message>
         <source>Conversational awareness</source>
-        <translation type="unfinished"></translation>
+        <translation>Осведомлённость о разговоре</translation>
     </message>
 <message>
         <source>Personalized volume</source>
-        <translation type="unfinished"></translation>
+        <translation>Персонализированная громкость</translation>
     </message>
 <message>
         <source>Reduce loud sounds</source>
-        <translation type="unfinished"></translation>
+        <translation>Снижение громких звуков</translation>
     </message>
 <message>
         <source>Noise control mode</source>
-        <translation type="unfinished"></translation>
+        <translation>Режим управления шумом</translation>
     </message>
 <message>
         <source>Connect automatically when audio starts playing</source>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>Закрыть</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Если загрузка идёт медленно, вы можете скачать обновление вручную. При переходе к ручной загрузке AirPodsDesktop будет закрыт.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Если загрузка идёт медленно, вы можете скачать обновление вручную. При переходе к ручной загрузке AirPodsWindows будет закрыт.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - последнее показание %2 с назад</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Сделать нейтральным</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Показать сырые значения</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Скрыть сырые значения</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Относительная ориентация, без калибровки</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Абсолютная ориентация, без калибровки</translation>
     </message>
 </context>
 </TS>

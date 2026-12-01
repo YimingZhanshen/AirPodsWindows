@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>Увеличаване на звука</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Автоматична проверка за актуализации</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Уведомление при ниска батерия</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Праг за уведомление</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows отказа да промени връзката с устройството. Опитайте отново.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Превключване на режима на контрол на шума</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Настройки на Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Експортиране на диагностични данни</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Настройките на Bluetooth в Windows не можаха да бъдат отворени.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Ниска батерия</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Батерията е на %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>Няма бележки за това издание</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Автоматичната актуализация не можа да завърши. Изтеглете и инсталирайте новата версия ръчно или затворете този прозорец, за да продължите да използвате AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Автоматичната актуализация не можа да завърши. Изтеглете и инсталирайте новата версия ръчно или затворете този прозорец, за да продължите да използвате AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Последното свързване не успя: точният MagicAAP интерфейс за избраните слушалки не можа да бъде отворен. Затворете приложенията, които използват слушалките, и се свържете отново; друго устройство няма да бъде избрано.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Проверява GitHub веднъж на час за по-нова версия и ви уведомява, когато има такава. Изключете това, за да спрете проверките за актуализации и уведомленията.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Показва уведомление, когато батерията на AirPod или на кутията падне до нивото по-долу. Предупреждението се задейства веднъж при всяко спадане и се възстановява, след като батерията се възстанови.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Ниво на батерията, което задейства уведомлението (5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>Затваряне</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Ако изтеглянето е бавно, можете да изтеглите актуализацията ръчно. AirPodsDesktop ще се затвори, когато преминете към ръчно изтегляне.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Ако изтеглянето е бавно, можете да изтеглите актуализацията ръчно. AirPodsWindows ще се затвори, когато преминете към ръчно изтегляне.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - последно показание преди %2 сек</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Задай като неутрално</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Показване на необработените стойности</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Скриване на необработените стойности</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Относителна ориентация, без калибриране</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Абсолютна ориентация, без калибриране</translation>
     </message>
 </context>
 </TS>

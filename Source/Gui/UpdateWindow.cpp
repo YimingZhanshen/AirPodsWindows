@@ -198,7 +198,7 @@ void UpdateWindow::UpdateText()
     _ui.failureRow->setVisible(failed);
     _ui.failureDescription->setText(
         tr("The automatic update could not be completed. Please download and install the new "
-           "version manually, or close this window to continue using AirPodsDesktop."));
+           "version manually, or close this window to continue using AirPodsWindows."));
     _ui.footerRow->setVisible(!downloading);
     _ui.footerDivider->setVisible(!downloading);
     _ui.skipButton->setVisible(prompt);

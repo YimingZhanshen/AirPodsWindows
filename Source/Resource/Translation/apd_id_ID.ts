@@ -226,6 +226,18 @@ Selamat menikmati.</translation>
             <source>Volume up</source>
             <translation>Naikkan volume</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Periksa pembaruan secara otomatis</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Notifikasi baterai lemah</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Ambang notifikasi</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Selamat menikmati.</translation>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows menolak mengubah koneksi perangkat. Coba lagi.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Ganti kontrol noise</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Pengaturan Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Ekspor diagnostik</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Tidak dapat membuka pengaturan Bluetooth Windows.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Baterai lemah</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Salah satu baterai berada di %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Selamat menikmati.</translation>
         <translation>Tidak ada catatan rilis untuk versi ini</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Pembaruan otomatis tidak dapat diselesaikan. Silakan unduh dan pasang versi baru secara manual, atau tutup jendela ini untuk terus menggunakan AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Pembaruan otomatis tidak dapat diselesaikan. Silakan unduh dan pasang versi baru secara manual, atau tutup jendela ini untuk terus menggunakan AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ Anda perlu memasangkan AirPods di Pengaturan Bluetooth Windows terlebih dahulu.<
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Koneksi terakhir gagal: antarmuka MagicAAP yang tepat untuk earphone yang dipilih tidak dapat dibuka. Tutup aplikasi yang menggunakan earphone dan hubungkan kembali; perangkat lain tidak akan dipilih.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Memeriksa GitHub sekali sejam untuk versi yang lebih baru dan memberi tahu Anda saat versi tersebut tersedia. Matikan opsi ini untuk menghentikan pemeriksaan dan notifikasi pembaruan.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Menampilkan notifikasi saat baterai AirPod atau case turun ke tingkat di bawah ini. Peringatan muncul satu kali setiap penurunan dan aktif kembali setelah baterai pulih.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Tingkat baterai yang memicu notifikasi (5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ Anda perlu memasangkan AirPods di Pengaturan Bluetooth Windows terlebih dahulu.<
         <translation>Tutup</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Jika unduhan lambat, Anda dapat mengunduh pembaruan secara manual. AirPodsDesktop akan ditutup saat Anda beralih ke unduhan manual.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Jika unduhan lambat, Anda dapat mengunduh pembaruan secara manual. AirPodsWindows akan ditutup saat Anda beralih ke unduhan manual.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ Anda perlu memasangkan AirPods di Pengaturan Bluetooth Windows terlebih dahulu.<
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - pembacaan terakhir %2 detik lalu</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Jadikan netral</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Tampilkan nilai mentah</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Sembunyikan nilai mentah</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Posisi relatif, belum dikalibrasi</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Posisi absolut, belum dikalibrasi</translation>
     </message>
 </context>
 </TS>

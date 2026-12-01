@@ -226,6 +226,18 @@ Enjoy it all.</source>
             <source>Volume up</source>
             <translation>הגברת עוצמת הקול</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>בדיקת עדכונים אוטומטית</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>התראת סוללה חלשה</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>סף התראה</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Enjoy it all.</source>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows סרב לשנות את חיבור המכשיר. נסה שוב.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>מעבר מחזורי בין מצבי שליטה ברעש</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>הגדרות Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>ייצוא אבחון</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>לא ניתן היה לפתוח את הגדרות ה-Bluetooth של Windows.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>סוללה חלשה</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>אחת הסוללות ברמה של %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Enjoy it all.</source>
         <translation>אין הערות שחרור עבור גרסה זו</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>לא ניתן היה להשלים את העדכון האוטומטי. נא להוריד ולהתקין את הגרסה החדשה ידנית, או לסגור את החלון הזה כדי להמשיך להשתמש ב-AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>לא ניתן היה להשלים את העדכון האוטומטי. נא להוריד ולהתקין את הגרסה החדשה ידנית, או לסגור את החלון הזה כדי להמשיך להשתמש ב-AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>החיבור האחרון נכשל: לא ניתן היה לפתוח את ממשק MagicAAP המדויק של האוזניות שנבחרו. סגר יישומים שמשתמשים באוזניות ונסה להתחבר שוב; מכשיר אחר לא ייבחר.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>בודק ב-GitHub פעם בשעה אם קיימת גרסה חדשה יותר ומודיע לך כשהיא זמינה. כבה אפשרות זו כדי להפסיק את בדיקות העדכון ואת ההתראות.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>מציג התראה כאשר הסוללה של AirPod או של המארז יורדת לרמה שלהלן. ההתראה מופעלת פעם אחת לכל ירידה ומתאפסת לאחר שהסוללה מתאוששת.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>רמת הסוללה שמפעילה את ההתראה (5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>סגירה</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>אם ההורדה איטית, ניתן להוריד את העדכון ידנית. AirPodsDesktop ייסגר כאשר תעבור להורדה ידנית.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>אם ההורדה איטית, ניתן להוריד את העדכון ידנית. AirPodsWindows ייסגר כאשר תעבור להורדה ידנית.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - הקריאה האחרונה לפני %2 שניות</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>הגדרה כמצב ניטרלי</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>הצגת ערכים גולמיים</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>הסתרת ערכים גולמיים</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>מנח יחסי, לא מכויל</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>מנח מוחלט, לא מכויל</translation>
     </message>
 </context>
 </TS>

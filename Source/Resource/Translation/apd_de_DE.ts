@@ -164,19 +164,19 @@ Genieße es.</translation>
     </message>
     <message>
         <source>Off</source>
-        <translation type="unfinished"></translation>
+        <translation>Aus</translation>
     </message>
     <message>
         <source>Noise Cancellation</source>
-        <translation type="unfinished"></translation>
+        <translation>Geräuschunterdrückung</translation>
     </message>
     <message>
         <source>Transparency</source>
-        <translation type="unfinished"></translation>
+        <translation>Transparenz</translation>
     </message>
     <message>
         <source>Adaptive</source>
-        <translation type="unfinished"></translation>
+        <translation>Adaptiv</translation>
     </message>
     <message>
         <source>Export diagnostics</source>
@@ -226,6 +226,18 @@ Genieße es.</translation>
             <source>Volume up</source>
             <translation>Lautstärke erhöhen</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Automatisch nach Updates suchen</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Benachrichtigung bei niedrigem Akkustand</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Benachrichtigungsschwelle</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -295,7 +307,7 @@ Genieße es.</translation>
     </message>
     <message>
         <source>Noise Control</source>
-        <translation type="unfinished"></translation>
+        <translation>Geräuschsteuerung</translation>
     </message>
     <message>
         <source>Off</source>
@@ -369,6 +381,30 @@ Genieße es.</translation>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows hat die Geräteverbindung nicht geändert. Versuchen Sie es erneut.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Geräuschsteuerung durchschalten</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Bluetooth-Einstellungen</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Diagnostikdaten exportieren</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Die Bluetooth-Einstellungen von Windows konnten nicht geöffnet werden.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Akkustand niedrig</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Ein Akku hat %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Genieße es.</translation>
         <translation>Keine Versionshinweise für diese Version</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Das automatische Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell herunter und installieren Sie sie, oder schließen Sie dieses Fenster, um AirPodsDesktop weiter zu verwenden.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Das automatische Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell herunter und installieren Sie sie, oder schließen Sie dieses Fenster, um AirPodsWindows weiter zu verwenden.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -489,31 +525,31 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
     </message>
     <message>
         <source>Unknown</source>
-        <translation type="unfinished"></translation>
+        <translation>Unbekannt</translation>
     </message>
     <message>
         <source>Enabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktiviert</translation>
     </message>
     <message>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Deaktiviert</translation>
     </message>
     <message>
         <source>Automatically lowers media volume when you start speaking (AirPods Pro/Max only).</source>
-        <translation type="unfinished"></translation>
+        <translation>Senkt die Medienlautstärke automatisch, wenn du zu sprechen beginnst (nur AirPods Pro/Max).</translation>
     </message>
     <message>
         <source>Adjusts media volume based on your environment and listening habits.</source>
-        <translation type="unfinished"></translation>
+        <translation>Passt die Medienlautstärke an deine Umgebung und Hörgewohnheiten an.</translation>
     </message>
     <message>
         <source>Protects your hearing by reducing loud sounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>Schützt dein Gehör durch Verringerung lauter Geräusche.</translation>
     </message>
     <message>
         <source>Current noise control mode (1=Off, 2=ANC, 3=Transparency, 4=Adaptive).</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktueller Geräuschsteuerungsmodus (1=Aus, 2=ANC, 3=Transparenz, 4=Adaptiv).</translation>
     </message>
     <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
@@ -639,6 +675,18 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Letzte Verbindung fehlgeschlagen: Die genaue MagicAAP-Schnittstelle für die ausgewählten Ohrhörer konnte nicht geöffnet werden. Schließen Sie Apps, die die Ohrhörer verwenden, und verbinden Sie erneut; ein anderes Gerät wird nicht ausgewählt.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Prüft einmal pro Stunde auf GitHub, ob eine neuere Version verfügbar ist, und meldet sich, sobald eine verfügbar ist. Schalte dies aus, um Update-Prüfungen und Benachrichtigungen zu beenden.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Zeigt eine Benachrichtigung an, wenn der Akku eines AirPod oder des Ladecase auf den unten eingestellten Wert fällt. Der Hinweis erscheint einmal pro Abfall und wird erst wieder aktiviert, nachdem sich der Akku erholt hat.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Akkustand, der die Benachrichtigung auslöst (5–50 %).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -711,11 +759,11 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
     </message>
 <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open-Source-&lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;Repository&lt;/span&gt;&lt;/a&gt;, lizenziert unter &lt;a href=&quot;https://github.com/YimingZhanshen/AirPodsWindows/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 <message>
         <source>Copyright © 2021-2026 SpriteOvO &amp; YimingZhanshen. All rights reserved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Urheberrecht © 2021-2026 SpriteOvO &amp; YimingZhanshen. Alle Rechte vorbehalten.</translation>
     </message>
 <message>
         <source>Display battery on taskbar</source>
@@ -775,19 +823,19 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
     </message>
 <message>
         <source>Conversational awareness</source>
-        <translation type="unfinished"></translation>
+        <translation>Gesprächserkennung</translation>
     </message>
 <message>
         <source>Personalized volume</source>
-        <translation type="unfinished"></translation>
+        <translation>Personalisierte Lautstärke</translation>
     </message>
 <message>
         <source>Reduce loud sounds</source>
-        <translation type="unfinished"></translation>
+        <translation>Laute Geräusche reduzieren</translation>
     </message>
 <message>
         <source>Noise control mode</source>
-        <translation type="unfinished"></translation>
+        <translation>Geräuschsteuerungsmodus</translation>
     </message>
 <message>
         <source>Connect automatically when audio starts playing</source>
@@ -941,8 +989,8 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
         <translation>Schließen</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Falls der Download langsam ist, können Sie das Update manuell herunterladen. AirPodsDesktop wird beendet, wenn Sie zum manuellen Download wechseln.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Falls der Download langsam ist, können Sie das Update manuell herunterladen. AirPodsWindows wird beendet, wenn Sie zum manuellen Download wechseln.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ Kopple deine AirPods zuerst in den Windows Bluetooth-Einstellungen.</translation
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - letzte Messung vor %2 Sek.</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Als neutral festlegen</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Rohwerte anzeigen</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Rohwerte ausblenden</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Relative Lage, nicht kalibriert</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Absolute Lage, nicht kalibriert</translation>
     </message>
 </context>
 </TS>

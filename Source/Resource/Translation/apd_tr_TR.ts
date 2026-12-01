@@ -226,6 +226,18 @@ Keyfini çıkarın.</translation>
             <source>Volume up</source>
             <translation>Sesi aç</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Güncellemeleri otomatik olarak denetle</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Düşük pil bildirimi</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Bildirim eşiği</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Keyfini çıkarın.</translation>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows cihaz bağlantısını değiştirmeyi reddetti. Tekrar deneyin.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Gürültü denetimini sırayla değiştir</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Bluetooth ayarları</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Tanılama bilgilerini dışa aktar</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Windows Bluetooth ayarları açılamadı.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Pil azaldı</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Bir pil %1% düzeyinde.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Keyfini çıkarın.</translation>
         <translation>Bu sürüm için sürüm notu yok</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Otomatik güncelleme tamamlanamadı. Lütfen yeni sürümü manuel olarak indirip kurun veya AirPodsDesktop'u kullanmaya devam etmek için bu pencereyi kapatın.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Otomatik güncelleme tamamlanamadı. Lütfen yeni sürümü manuel olarak indirip kurun veya AirPodsWindows'u kullanmaya devam etmek için bu pencereyi kapatın.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Son bağlantı başarısız oldu: seçilen kulaklığın tam MagicAAP arayüzü açılamadı. Kulaklığı kullanan uygulamaları kapatıp yeniden bağlanın; başka bir cihaz seçilmeyecek.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>GitHub&apos;ı saatte bir daha yeni bir sürüm için denetler ve yeni bir sürüm mevcut olduğunda sizi bilgilendirir. Güncelleme denetimlerini ve bildirimlerini durdurmak için bunu kapatın.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Bir AirPod veya kutunun pili aşağıdaki düzeye indiğinde bildirim gösterir. Uyarı her düşüşte bir kez tetiklenir ve pil toparlandıktan sonra yeniden etkinleşir.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Bildirimi tetikleyen pil düzeyi (%5-50).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>Kapat</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>İndirme yavaşsa güncellemeyi manuel olarak indirebilirsiniz. Manuel indirmeye geçtiğinizde AirPodsDesktop kapanacaktır.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>İndirme yavaşsa güncellemeyi manuel olarak indirebilirsiniz. Manuel indirmeye geçtiğinizde AirPodsWindows kapanacaktır.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - son okuma %2 sn önce</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Nötr olarak ayarla</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Ham değerleri göster</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Ham değerleri gizle</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Göreli pozisyon, kalibre edilmedi</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Mutlak pozisyon, kalibre edilmedi</translation>
     </message>
 </context>
 </TS>

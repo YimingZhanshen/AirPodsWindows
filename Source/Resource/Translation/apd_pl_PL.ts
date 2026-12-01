@@ -226,6 +226,18 @@ Miłego słuchania!</translation>
             <source>Volume up</source>
             <translation>Zwiększ głośność</translation>
         </message>
+    <message>
+        <source>Check for updates automatically</source>
+        <translation>Automatycznie sprawdzaj aktualizacje</translation>
+    </message>
+    <message>
+        <source>Low battery notification</source>
+        <translation>Powiadomienie o niskim poziomie baterii</translation>
+    </message>
+    <message>
+        <source>Notification threshold</source>
+        <translation>Próg powiadomienia</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -369,6 +381,30 @@ Miłego słuchania!</translation>
             <source>Windows refused to change the device connection. Try again.</source>
             <translation>Windows odmówił zmiany połączenia urządzenia. Spróbuj ponownie.</translation>
         </message>
+    <message>
+        <source>Cycle Noise Control</source>
+        <translation>Cykl kontroli hałasu</translation>
+    </message>
+    <message>
+        <source>Bluetooth settings</source>
+        <translation>Ustawienia Bluetooth</translation>
+    </message>
+    <message>
+        <source>Export diagnostics</source>
+        <translation>Eksportuj dane diagnostyczne</translation>
+    </message>
+    <message>
+        <source>Could not open Windows Bluetooth settings.</source>
+        <translation>Nie można otworzyć ustawień Bluetooth w systemie Windows.</translation>
+    </message>
+    <message>
+        <source>Battery low</source>
+        <translation>Niski poziom baterii</translation>
+    </message>
+    <message>
+        <source>A battery is at %1%.</source>
+        <translation>Poziom baterii wynosi %1%.</translation>
+    </message>
 </context>
 <context>
     <name>Gui::UpdateWindow</name>
@@ -409,8 +445,8 @@ Miłego słuchania!</translation>
         <translation>Brak informacji o zmianach w tej wersji</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>Nie udało się ukończyć automatycznej aktualizacji. Pobierz i zainstaluj nową wersję ręcznie lub zamknij to okno, aby dalej korzystać z AirPodsDesktop.</translation>
+        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsWindows.</source>
+        <translation>Nie udało się ukończyć automatycznej aktualizacji. Pobierz i zainstaluj nową wersję ręcznie lub zamknij to okno, aby dalej korzystać z AirPodsWindows.</translation>
     </message>
     <message>
         <source>Waiting for download size...</source>
@@ -639,6 +675,18 @@ Najpierw sparuj słuchawki AirPods w ustawieniach Bluetooth systemu Windows.</tr
             <source>Last connection failed: the exact MagicAAP interface for the selected earbuds could not be opened. Close apps using the earbuds and reconnect; another device will not be selected.</source>
             <translation>Ostatnie połączenie nie powiodło się: nie można było otworzyć dokładnego interfejsu MagicAAP wybranych słuchawek. Zamknij aplikacje używające słuchawek i połącz się ponownie; inne urządzenie nie zostanie wybrane.</translation>
         </message>
+    <message>
+        <source>Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.</source>
+        <translation>Co godzinę sprawdza GitHub w poszukiwaniu nowszej wersji i informuje, gdy będzie dostępna. Wyłącz tę opcję, aby zatrzymać sprawdzanie aktualizacji i powiadomienia.</translation>
+    </message>
+    <message>
+        <source>Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.</source>
+        <translation>Wyświetla powiadomienie, gdy poziom baterii słuchawki AirPod lub etui spadnie do podanego niżej poziomu. Powiadomienie pojawia się raz na każde obniżenie poziomu i uzbraja się ponownie, gdy bateria się podniesie.</translation>
+    </message>
+    <message>
+        <source>Battery level that triggers the notification (5-50%).</source>
+        <translation>Poziom baterii, przy którym wyświetlane jest powiadomienie (5-50%).</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -941,8 +989,8 @@ Najpierw sparuj słuchawki AirPods w ustawieniach Bluetooth systemu Windows.</tr
         <translation>Zamknij</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>Jeśli pobieranie jest wolne, możesz pobrać aktualizację ręcznie. Po wybraniu pobierania ręcznego program AirPodsDesktop zostanie zamknięty.</translation>
+        <source>If the download is slow, you can download the update manually. AirPodsWindows will close when you switch to manual download.</source>
+        <translation>Jeśli pobieranie jest wolne, możesz pobrać aktualizację ręcznie. Po wybraniu pobierania ręcznego program AirPodsWindows zostanie zamknięty.</translation>
     </message>
     <message>
         <source>What&apos;s new</source>
@@ -1022,6 +1070,26 @@ Najpierw sparuj słuchawki AirPods w ustawieniach Bluetooth systemu Windows.</tr
     <message>
         <source>%1 - last reading %2 s ago</source>
         <translation>%1 - ostatni odczyt %2 s temu</translation>
+    </message>
+    <message>
+        <source>Set as neutral</source>
+        <translation>Ustaw jako neutralne</translation>
+    </message>
+    <message>
+        <source>Show raw values</source>
+        <translation>Pokaż surowe wartości</translation>
+    </message>
+    <message>
+        <source>Hide raw values</source>
+        <translation>Ukryj surowe wartości</translation>
+    </message>
+    <message>
+        <source>Relative pose, not calibrated</source>
+        <translation>Pozycja względna, nieskalibrowana</translation>
+    </message>
+    <message>
+        <source>Absolute pose, not calibrated</source>
+        <translation>Pozycja bezwzględna, nieskalibrowana</translation>
     </message>
 </context>
 </TS>
