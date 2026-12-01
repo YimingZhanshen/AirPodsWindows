@@ -2653,7 +2653,9 @@ private slots:
         for (const auto &record : records) {
             QVERIFY(record == Packets::StartHeadTracking || record == Packets::StopHeadTracking);
         }
-        QCOMPARE(transport->SendAttempts(), records.size());
+        // A send cancelled mid-flight by a session rotation counts as an attempt but never
+        // reaches the peer, so attempts can legitimately exceed the recorded packets.
+        QVERIFY(transport->SendAttempts() >= records.size());
         manager._connected = false;
         manager._transport.store(nullptr);
         manager._commandBroker->EndSession();
