@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 #include <optional>
@@ -52,6 +54,31 @@ enum class NoiseControlMode : uint8_t {
     Adaptive = 0x04,
     Unknown = 0xFF
 };
+
+// The accessory reports which modes its long press cycles through (0x1A). Advance in this fixed
+// order, skipping anything it did not enable; the caller keeps Off<->ANC when the mask cannot
+// be trusted.
+inline NoiseControlMode NextNoiseControlMode(NoiseControlMode current, uint8_t mask) noexcept
+{
+    constexpr std::array<NoiseControlMode, 4> kOrder{
+        NoiseControlMode::Off, NoiseControlMode::NoiseCancellation, NoiseControlMode::Transparency,
+        NoiseControlMode::Adaptive};
+    constexpr std::array<uint8_t, 4> kBits{0x01, 0x02, 0x04, 0x08};
+    std::size_t start = 0;
+    for (std::size_t index = 0; index < kOrder.size(); ++index) {
+        if (kOrder[index] == current) {
+            start = index;
+            break;
+        }
+    }
+    for (std::size_t step = 1; step < kOrder.size(); ++step) {
+        const auto index = (start + step) % kOrder.size();
+        if ((mask & kBits[index]) != 0) {
+            return kOrder[index];
+        }
+    }
+    return current;
+}
 
 //////////////////////////////////////////////////
 // Ear Detection Status
@@ -283,6 +310,26 @@ ParseNoiseControlNotification(const std::vector<uint8_t> &data)
     default:
         return NoiseControlMode::Unknown;
     }
+}
+
+// Parse the device's enabled listening-mode mask (0x1A).
+// Packet format: 04 00 04 00 09 00 1A [mask] 00 00 00
+inline std::optional<uint8_t>
+ParseListeningModeConfigsNotification(const std::vector<uint8_t> &data)
+{
+    if (data.size() < 8) {
+        return std::nullopt;
+    }
+    if (data[0] != 0x04 || data[1] != 0x00 || data[2] != 0x04 || data[3] != 0x00 ||
+        data[4] != 0x09 || data[5] != 0x00 || data[6] != 0x1A)
+    {
+        return std::nullopt;
+    }
+    const auto mask = static_cast<uint8_t>(data[7] & 0x0F);
+    if (mask == 0) {
+        return std::nullopt;
+    }
+    return mask;
 }
 
 // Parse conversational awareness state from notification

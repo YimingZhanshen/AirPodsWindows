@@ -591,6 +591,7 @@ void Manager::Disconnect()
         std::lock_guard lock{_mutex};
         ReleaseAttRead();
         _noiseControlMode.reset();
+        _listeningModeConfigs.reset();
         _conversationalAwarenessState.reset();
         _personalizedVolumeState.reset();
         _automaticEarDetectionState.reset();
@@ -646,6 +647,12 @@ bool Manager::IsCurrentAttemptLocked(AAPAttempt attempt) const
 {
     return attempt.generation != 0 && _connected && _attempt.address == attempt.address &&
            _attempt.generation == attempt.generation;
+}
+
+std::optional<uint8_t> Manager::GetListeningModeConfigs() const
+{
+    std::lock_guard lock{_mutex};
+    return _listeningModeConfigs;
 }
 
 bool Manager::SetNoiseControlMode(NoiseControlMode mode)
@@ -1761,6 +1768,24 @@ void Manager::ProcessPacket(
         return;
     }
 
+    // Enabled listening-mode mask (0x1A). The accessory owns which modes its long press cycles
+    // through; this app only reads the mask and keeps its own writes on 0x0D.
+    if (const auto mask = ParseListeningModeConfigsNotification(packet); mask.has_value()) {
+        bool changed = false;
+        {
+            std::lock_guard lock{_mutex};
+            if (!IsCurrentAttemptLocked(attempt)) {
+                return;
+            }
+            changed = _listeningModeConfigs != mask;
+            _listeningModeConfigs = mask;
+        }
+        if (changed) {
+            LOG(Info, "AAP: Listening mode configs 0x{:02X}", mask.value());
+        }
+        return;
+    }
+
     // Optional adaptive filtering-strength echo (0x2E). It is distinct from PPE cap 0x38;
     // silence is not success, so a missing echo remains a broker timeout/rollback.
     if (IsAdaptiveNoiseLevelNotification(packet)) {
@@ -2030,6 +2055,7 @@ void Manager::ReaderLoop(
         _transport.store(std::shared_ptr<AAPTransport>{});
         ReleaseAttRead();
         _noiseControlMode.reset();
+        _listeningModeConfigs.reset();
         _conversationalAwarenessState.reset();
         _personalizedVolumeState.reset();
         _automaticEarDetectionState.reset();

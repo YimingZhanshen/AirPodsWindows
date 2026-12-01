@@ -148,6 +148,8 @@ public:
     bool
     SetNoiseControlMode(NoiseControlMode mode, AAPAttempt attempt, std::stop_token stopToken = {});
     std::optional<NoiseControlMode> GetNoiseControlMode() const;
+    // Mask of listening modes the accessory enables for its long press (0x1A), if reported.
+    std::optional<uint8_t> GetListeningModeConfigs() const;
 
     // Conversational awareness
     bool SetConversationalAwareness(bool enable);
@@ -257,6 +259,7 @@ private:
 
     // Cached states
     std::optional<NoiseControlMode> _noiseControlMode;
+    std::optional<uint8_t> _listeningModeConfigs;
     std::optional<ConversationalAwarenessState> _conversationalAwarenessState;
     std::optional<PersonalizedVolumeState> _personalizedVolumeState;
     std::optional<bool> _automaticEarDetectionState;

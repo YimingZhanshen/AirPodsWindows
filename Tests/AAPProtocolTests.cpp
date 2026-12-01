@@ -890,6 +890,48 @@ private slots:
         QVERIFY(!IsVolumeSwipeNotification(Packets::BuildLoudSoundReductionPacket(true)));
     }
 
+    void ListeningModeConfigsNotificationParsesMask()
+    {
+        QCOMPARE(
+            ParseListeningModeConfigsNotification(
+                Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, 0x0B, 0x00, 0x00, 0x00})),
+            std::optional<uint8_t>(0x0B));
+
+        // Only the low nibble selects modes; the upper nibble is reserved.
+        QCOMPARE(
+            ParseListeningModeConfigsNotification(
+                Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, 0xFB, 0x00, 0x00, 0x00})),
+            std::optional<uint8_t>(0x0B));
+
+        QVERIFY(!ParseListeningModeConfigsNotification(
+                     Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, 0x0B, 0x00, 0x00, 0x00}))
+                     .has_value());
+        QVERIFY(!ParseListeningModeConfigsNotification(
+                     Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, 0x00, 0x00, 0x00, 0x00}))
+                     .has_value());
+        QVERIFY(!ParseListeningModeConfigsNotification(
+                     Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A}))
+                     .has_value());
+    }
+
+    void NoiseCycleFollowsListeningModeMask()
+    {
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Off, 0x0B) ==
+                NoiseControlMode::NoiseCancellation);
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::NoiseCancellation, 0x0B) ==
+                NoiseControlMode::Adaptive);
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Adaptive, 0x0B) == NoiseControlMode::Off);
+        // Transparency is enabled on this device, so the cycle enters it in order.
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Off, 0x0D) ==
+                NoiseControlMode::Transparency);
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Transparency, 0x0D) ==
+                NoiseControlMode::Adaptive);
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Transparency, 0x06) ==
+                NoiseControlMode::NoiseCancellation);
+        // A single enabled mode leaves the current one unchanged.
+        QVERIFY(NextNoiseControlMode(NoiseControlMode::Off, 0x01) == NoiseControlMode::Off);
+    }
+
     void HeadTrackingParserReadsLittleEndianOffsets()
     {
         std::vector<uint8_t> frame(70, 0x00);

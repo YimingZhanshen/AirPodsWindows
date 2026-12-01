@@ -1608,9 +1608,14 @@ bool Manager::ToggleNoiseControl(const AAP::StemActionRequest &request)
     {
         current = static_cast<AAP::NoiseControlMode>(*desired);
     }
-    const auto next = current == AAP::NoiseControlMode::NoiseCancellation
-                          ? AAP::NoiseControlMode::Off
-                          : AAP::NoiseControlMode::NoiseCancellation;
+    auto next = current == AAP::NoiseControlMode::NoiseCancellation
+                    ? AAP::NoiseControlMode::Off
+                    : AAP::NoiseControlMode::NoiseCancellation;
+    if (const auto mask = _aapMgr.GetListeningModeConfigs();
+        mask.has_value() && (*mask & (*mask - 1)) != 0)
+    {
+        next = AAP::NextNoiseControlMode(current, *mask);
+    }
     if (!_aapMgr.SetNoiseControlMode(next, {request.address, request.generation})) {
         return false;
     }

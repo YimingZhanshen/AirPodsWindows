@@ -377,6 +377,7 @@ private Q_SLOTS:
     void HeadTrackingSettlementSignalAllowsReentrantToggle();
     void StemNoiseControlToggleUsesBrokerDesiredState();
     void StemNoiseControlToggleAlternatesPendingDesiredState();
+    void NoiseCycleFollowsDeviceListeningModeMask();
     void HeadTrackingDataDoesNotEmitCommandState();
     void SpeakingLevelIsQueuedWithGeneration();
     void SpeakingLevelQueuedSlotRestoresAfterPolicyChange();
@@ -1255,6 +1256,49 @@ void AirPodsDomainTests::StemNoiseControlToggleUsesBrokerDesiredState()
     manager._aapMgr._connected = false;
     manager._aapMgr._transport.store(nullptr);
     manager._aapMgr._commandBroker->EndSession();
+}
+
+void AirPodsDomainTests::NoiseCycleFollowsDeviceListeningModeMask()
+{
+    using namespace Core::AAP;
+    Core::AirPods::Manager manager;
+    auto transport = std::make_shared<AAPTestSupport::FakeTransport>();
+    QVERIFY(transport->Connect(1, {}));
+    transport->SetBlockSend(true);
+
+    const auto begun = manager._aapConnection.Begin(0x1234);
+    QVERIFY(begun.started);
+    QVERIFY(manager._aapConnection.TransportConnected(begun.attempt));
+    QVERIFY(
+        manager._aapConnection.Connected(begun.attempt, AAPConnectionStateMachine::Clock::now()));
+    manager._aapMgr._transport.store(transport);
+    manager._aapMgr._attempt = begun.attempt;
+    manager._aapMgr._connected = true;
+    manager._aapMgr._commandBroker->BeginSession(begun.attempt.generation);
+    manager._currentNoiseControlMode = static_cast<int>(NoiseControlMode::Off);
+
+    // Off + ANC + Adaptive enabled, Transparency not.
+    manager._aapMgr.ProcessPacket(
+        std::vector<uint8_t>{0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x1A, 0x0B, 0x00, 0x00, 0x00});
+    QCOMPARE(manager._aapMgr.GetListeningModeConfigs(), std::optional<uint8_t>(0x0B));
+
+    const StemActionRequest request{
+        static_cast<int>(StemAction::ToggleNoiseControl), begun.attempt.address,
+        begun.attempt.generation};
+    QVERIFY(manager.ToggleNoiseControl(request));
+    QVERIFY(transport->WaitForSendWaiter(std::chrono::seconds{1}));
+    QCOMPARE(
+        manager._aapMgr.DesiredCommand(AAPCommandKind::SetNoiseControl),
+        std::optional<uint32_t>{static_cast<uint32_t>(NoiseControlMode::NoiseCancellation)});
+
+    // The second press continues from the pending desired mode and skips Transparency.
+    QVERIFY(manager.ToggleNoiseControl(request));
+    QCOMPARE(
+        manager._aapMgr.DesiredCommand(AAPCommandKind::SetNoiseControl),
+        std::optional<uint32_t>{static_cast<uint32_t>(NoiseControlMode::Adaptive)});
+
+    manager._aapMgr.Disconnect();
+    QVERIFY(!manager._aapMgr.GetListeningModeConfigs().has_value());
 }
 
 void AirPodsDomainTests::StemNoiseControlToggleAlternatesPendingDesiredState()
