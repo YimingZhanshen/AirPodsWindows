@@ -418,9 +418,9 @@ inline std::optional<bool> ParseAutomaticEarDetectionState(const std::vector<uin
 
 // Loud sound reduction has no control-command parser on purpose. Its state only exists on
 // ATT handle 0x1B and comes back over ATT (read response 0x0B / notification `1B 1B 00 …`),
-// where it is attributed to the pending read of that handle
-// (Core::AAP::Att::PendingReadTracker). The 0x25 identifier this parser used to claim is
-// VolumeSwipeMode, so reading a control reply can never produce a LoudSoundReductionState.
+// where it is attributed to the session's single outstanding ATT read. The 0x25 identifier
+// this parser used to claim is VolumeSwipeMode, so reading a control reply can never produce
+// a LoudSoundReductionState.
 // See spec §7/§12.
 
 // Parse the volume swipe (0x25) state echo.

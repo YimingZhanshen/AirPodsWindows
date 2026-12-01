@@ -64,10 +64,9 @@ std::vector<uint8_t> BuildWriteCommand(uint16_t handle, uint8_t value);
 std::vector<uint8_t> BuildReadRequest(uint16_t handle);
 
 // ATT Read Response (0x0B): returns the value bytes of the last requested
-// handle. The frame carries no handle, so it may only be attributed to a request
-// the caller still has pending for the same session — PendingReadTracker below is
-// what makes that attribution possible. A read response with no matching pending
-// request proves nothing about which attribute it answers and must be dropped.
+// handle. The frame carries no handle, so it may only be attributed to the
+// session's single outstanding read; a response with no matching request proves
+// nothing about which attribute it answers and must be dropped.
 bool IsReadResponse(const std::vector<uint8_t> &data);
 std::optional<std::vector<uint8_t>> ParseReadResponse(const std::vector<uint8_t> &data);
 
@@ -99,114 +98,5 @@ bool IsAttFrame(const std::vector<uint8_t> &data);
 // Convenience builder: the loud-sound-reduction write frame (identical to
 // Packets::BuildLoudSoundReductionPacket; kept here so ATT users have one home).
 std::vector<uint8_t> BuildLoudSoundReductionWrite(bool enable);
-
-// One outstanding ATT read per AAP session (blueprint 0.3 / P3).
-//
-// ATT gives a read response neither a handle nor a request token, so a response is only
-// meaningful while exactly one request is outstanding for the session that received it.
-// This tracker is that single reservation: it records the AAPAttempt (address +
-// generation) and the handle of the outstanding read, plus the steady-clock millisecond at
-// which the window closes. Callers reserve before putting the request on the wire, which is
-// also what lets an immediate response be correlated instead of racing past a state written
-// after the send.
-//
-// Pure and clock-injected: the caller supplies "now", so every deadline edge is
-// reproducible without threads or wall-clock waits. The class is deliberately not
-// thread-safe; the owning Manager guards it with its state mutex.
-class PendingReadTracker
-{
-public:
-    // Identifies one reservation, not merely its session and handle. An expired reservation
-    // may be replaced while the old send is still blocked; only this token lets that send's
-    // later failure release the reservation it actually owns.
-    using ReservationToken = uint64_t;
-
-    enum class StartResult : uint8_t {
-        Started,        // reserved: the caller may write the request frame
-        AlreadyPending, // the identical read is still outstanding: stay idempotent, do not
-                        // put a second frame or a second deadline on the session
-        Rejected        // another read still owns the session, or the request is unusable
-    };
-
-    enum class MatchResult : uint8_t {
-        NoPendingRead, // nothing outstanding, or the identity/handle does not match
-        Expired,       // the window has closed; the answer belongs to no live request
-        Matched        // this frame answers the outstanding read
-    };
-
-    // The window is half-open: a request is live while nowMs < deadlineMs, so reaching the
-    // deadline expires it. With a 500ms window issued at t0 that means t0+499 is still
-    // answerable while t0+500 and t0+501 are not. Both the reader path and the lazy
-    // GetAttPathState() resolution use this single rule, so a probe can never be flipped to
-    // Unconfirmed by the getter and then confirmed by a frame the window had excluded.
-    static constexpr bool WindowElapsed(int64_t nowMs, int64_t deadlineMs) noexcept
-    {
-        return nowMs >= deadlineMs;
-    }
-
-    // Reserves `handle` for `attempt` until `deadlineMs` and returns its unique token.
-    // An elapsed reservation is replaced. Within one live session, an identical read is
-    // idempotent and returns the existing token; a different handle is rejected. A successor
-    // generation replaces the old identity, but another address reusing the same generation
-    // cannot take over its reservation. Rejected calls set `reservationToken` to zero.
-    StartResult Start(
-        AAPAttempt attempt, uint16_t handle, int64_t deadlineMs, int64_t nowMs,
-        ReservationToken &reservationToken);
-
-    // Classifies an inbound frame. `handle` is nullopt for a read response (the frame carries
-    // none) and the parsed handle for an error response, which then has to agree with the
-    // reservation. A frame from another address or generation never matches, so a late reply
-    // from a retired session cannot confirm or update the current one.
-    MatchResult Match(AAPAttempt attempt, std::optional<uint16_t> handle, int64_t nowMs) const;
-
-    // Retires the reservation once its window has elapsed. The caller keeps whatever path
-    // state it already learned; only the outstanding request goes away.
-    void ClearIfElapsed(int64_t nowMs);
-
-    // Releases the reservation, e.g. once it has been answered or the send failed.
-    void Clear();
-
-    // Releases only the reservation identified by `reservationToken`. A request that has
-    // already been answered has nothing left to undo, and an old blocked send cannot release
-    // a newer same-session replacement.
-    bool ReleaseIf(ReservationToken reservationToken) noexcept;
-
-    // True while a reservation exists, whether or not its window is still open.
-    bool HasPending() const noexcept
-    {
-        return _pending.has_value();
-    }
-
-    // True while a reservation exists and its window is still open.
-    bool IsLive(int64_t nowMs) const noexcept;
-
-    // The handle of the outstanding read; the value of a handle-less read response is
-    // interpreted against this, never against whichever feature the caller cares about.
-    std::optional<uint16_t> Handle() const noexcept;
-
-    // The session the outstanding read was issued for (identity zero when none).
-    AAPAttempt Attempt() const noexcept
-    {
-        return _pending ? _pending->attempt : AAPAttempt{};
-    }
-
-    std::optional<int64_t> DeadlineMs() const noexcept
-    {
-        return _pending ? std::optional<int64_t>{_pending->deadlineMs} : std::nullopt;
-    }
-
-private:
-    struct Pending {
-        AAPAttempt attempt;
-        uint16_t handle{0};
-        int64_t deadlineMs{0};
-        ReservationToken token{0};
-    };
-
-    ReservationToken NextReservationToken() noexcept;
-
-    std::optional<Pending> _pending;
-    ReservationToken _nextReservationToken{0};
-};
 
 } // namespace Core::AAP::Att
