@@ -336,6 +336,7 @@ private Q_SLOTS:
     void ManagerUsesResolvedModelForStateAndFiltering();
     void NaturalEofClearsDeviceInfoBeforeSignal();
     void BleDropWithLiveAapKeepsConnectionReported();
+    void StaleAapLossKeepsLiveSessionReported();
     void AapDropAfterBleDropReportsDisconnectedOnce();
     void AapDropWithBleConnectedKeepsReportedConnection();
     void RejectsUnknownModelNumberWithoutGuessing();
@@ -837,6 +838,35 @@ void AirPodsDomainTests::AapDropWithBleConnectedKeepsReportedConnection()
     // ANC features are gone, but the BLE link still keeps the device reported as connected.
     QCOMPARE(changes, 1);
     QVERIFY(lastConnected);
+}
+
+void AirPodsDomainTests::StaleAapLossKeepsLiveSessionReported()
+{
+    Core::AirPods::Manager manager;
+    int changes = 0;
+    bool lastConnected = false;
+    QObject::connect(
+        &manager, &Core::AirPods::Manager::DeviceConnectionChanged, &manager,
+        [&](bool connected) {
+            ++changes;
+            lastConnected = connected;
+        });
+
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Connected);
+    QCOMPARE(changes, 1);
+
+    // BLE is gone but AAP is up (a newer session owns the transport).
+    manager._aapMgr._connected = true;
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Disconnected);
+    QCOMPARE(changes, 1);
+
+    // A loss report from an attempt the state machine does not own must not hard-code a
+    // disconnect while that newer session is still live.
+    manager.OnAAPDisconnected(Core::AAP::AAPAttempt{0x1234, 999});
+
+    QCOMPARE(changes, 1);
+    QVERIFY(lastConnected);
+    QVERIFY(manager.IsAAPConnected());
 }
 
 void AirPodsDomainTests::RejectsUnknownModelNumberWithoutGuessing()

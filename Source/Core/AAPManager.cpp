@@ -1971,9 +1971,10 @@ void Manager::ProcessPacket(
         return;
     }
 
-    // A sensor-shaped frame this build cannot classify (a future variant or a truncated Pro 3
-    // record) is reported once per signature per attempt with framing bytes only, so owners of
-    // other models get an actionable log without the payload ever reaching it.
+    // A sensor-shaped frame this build cannot classify (a length-consistent future variant) is
+    // reported once per signature per attempt with framing bytes only, so owners of other models
+    // get an actionable log without the payload ever reaching it. Truncated records never get
+    // here: AAPMessage::Validate rejects a 0x43 frame below its declared length first.
     if (const auto unclassified = DescribeUnclassifiedSensorFrame(packet);
         unclassified.has_value())
     {

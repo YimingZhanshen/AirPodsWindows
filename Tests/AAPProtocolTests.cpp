@@ -1067,7 +1067,9 @@ private slots:
         QCOMPARE(future->size, size_t{70});
         QCOMPARE(static_cast<int>(future->byte10), 0x42);
 
-        // A truncated Pro 3 record is sensor-shaped too, so the owner can report its length.
+        // The helper classifies a truncated Pro 3 shape, but message validation rejects a 79B-
+        // floor violation before ProcessPacket, so production only reports length-consistent
+        // variants. This assertion pins the helper contract, not a reachable log path.
         QVERIFY(DescribeUnclassifiedSensorFrame(makeFrame(70, 0x43)).has_value());
 
         // Start/stop commands share the prefix but are below the sensor floor.

@@ -2369,7 +2369,9 @@ void Manager::OnAAPDisconnected(AAP::AAPAttempt attempt)
 
     LOG(Info, "AAP connection lost - ANC features unavailable");
     emit AapConnectionStateChangedSafely(false);
-    PublishDeviceConnection(false);
+    // A stale attempt's loss report can arrive while a newer session is still up; publish the
+    // fused truth instead of a hard-coded disconnect so the tray does not flap.
+    PublishDeviceConnection(IsAAPConnected());
 
     // The stream died with the transport. Only the matching generation may end the current
     // readout; a late loss report from an older session must not freeze a newer stream.
