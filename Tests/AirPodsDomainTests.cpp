@@ -337,6 +337,8 @@ private Q_SLOTS:
     void NaturalEofClearsDeviceInfoBeforeSignal();
     void BleDropWithLiveAapKeepsConnectionReported();
     void StaleAapLossKeepsLiveSessionReported();
+    void BleDropKeepsStateUntilAapEnds();
+    void DiscardHoldKeepsStateThroughLostTimer();
     void AapDropAfterBleDropReportsDisconnectedOnce();
     void AapDropWithBleConnectedKeepsReportedConnection();
     void RejectsUnknownModelNumberWithoutGuessing();
@@ -867,6 +869,52 @@ void AirPodsDomainTests::StaleAapLossKeepsLiveSessionReported()
     QCOMPARE(changes, 1);
     QVERIFY(lastConnected);
     QVERIFY(manager.IsAAPConnected());
+}
+
+void AirPodsDomainTests::BleDropKeepsStateUntilAapEnds()
+{
+    Core::AirPods::Manager manager;
+    manager._deviceConnected = true;
+    QVERIFY(manager.OnAdvertisementReceived(
+        MakeAdvertisementData(0x1234, -45, Side::Left, 8, 7, 5, 0x2030),
+        manager._earResetGeneration.load()));
+    QVERIFY(manager._stateMgr.GetCurrentState().has_value());
+
+    manager._aapMgr._connected = true;
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Disconnected);
+    QVERIFY(manager._stateMgr.GetCurrentState().has_value());
+
+    // The session ends too: the hold is released and the state is discarded explicitly.
+    const auto begun = manager._aapConnection.Begin(0x1234);
+    QVERIFY(begun.started);
+    QVERIFY(manager._aapConnection.TransportConnected(begun.attempt));
+    QVERIFY(manager._aapConnection.Connected(
+        begun.attempt, Core::AAP::AAPConnectionStateMachine::Clock::now()));
+    manager._aapMgr._connected = false;
+
+    manager.OnAAPDisconnected(begun.attempt);
+    QVERIFY(!manager._stateMgr.GetCurrentState().has_value());
+}
+
+void AirPodsDomainTests::DiscardHoldKeepsStateThroughLostTimer()
+{
+    StateManager manager{{.lost = 50ms, .stateReset = 10s}};
+    manager.OnRssiMinChanged(-80);
+    int discards = 0;
+    manager.SetOnDiscardState([&] { ++discards; });
+
+    QVERIFY(manager.OnAdvReceived(Advertisement{MakeAdvertisementData(0x1234, -45, Side::Left)})
+                .has_value());
+    manager.SetDiscardHold(true);
+    QTest::qSleep(250);
+
+    QVERIFY(manager.GetCurrentState().has_value());
+    QCOMPARE(discards, 0);
+
+    manager.SetDiscardHold(false);
+    QVERIFY(manager.Disconnect());
+    QVERIFY(!manager.GetCurrentState().has_value());
+    QCOMPARE(discards, 1);
 }
 
 void AirPodsDomainTests::RejectsUnknownModelNumberWithoutGuessing()

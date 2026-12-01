@@ -206,6 +206,10 @@ public:
 
     std::optional<UpdateEvent> OnAdvReceived(Advertisement adv);
     bool Disconnect();
+    // While held, a silent device is not discarded by the lost timer. Manager holds the cached
+    // BLE state for a live AAP session so the tray keeps model/controls; it releases the hold
+    // and disconnects explicitly when the session ends.
+    void SetDiscardHold(bool hold);
 
     void OnRssiMinChanged(int16_t rssiMin);
     uint64_t Generation() const;
@@ -218,6 +222,7 @@ private:
     mutable std::mutex _mutex;
 
     std::function<void()> _onDiscardState;
+    bool _discardHold{false};
     Helper::Timer _lostTimer;
     Helper::Sides<Helper::Timer> _stateResetTimer;
     Helper::Sides<std::optional<std::pair<Advertisement, Timestamp>>> _adv;

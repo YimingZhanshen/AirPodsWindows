@@ -67,6 +67,9 @@ StateManager::StateManager(Intervals intervals)
         std::function<void()> onDiscardState;
         {
             std::lock_guard<std::mutex> lock{_mutex};
+            if (_discardHold) {
+                return;
+            }
             onDiscardState = DoLost();
         }
         if (onDiscardState) {
@@ -126,6 +129,12 @@ bool StateManager::Disconnect()
         return true;
     }
     return false;
+}
+
+void StateManager::SetDiscardHold(bool hold)
+{
+    std::lock_guard<std::mutex> lock{_mutex};
+    _discardHold = hold;
 }
 
 void StateManager::OnRssiMinChanged(int16_t rssiMin)

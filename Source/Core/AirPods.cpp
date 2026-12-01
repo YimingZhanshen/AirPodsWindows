@@ -713,6 +713,7 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
 
     // StateManager invokes the discard callback synchronously. Run it outside `_mutex` so the
     // callback can serialize reset with BLE/AAP callbacks without lock inversion.
+    _stateMgr.SetDiscardHold(false);
     if (!_stateMgr.Disconnect()) {
         QMetaObject::invokeMethod(this, [this] { ScheduleEarDeadline(); }, Qt::QueuedConnection);
     }
@@ -820,10 +821,22 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
         static_cast<int>(state), oldDeviceConnected, newDeviceConnected, doConnect);
 
     if (doDisconnect) {
-        if (!_stateMgr.Disconnect()) {
-            QMetaObject::invokeMethod(
-                this, [this] { ScheduleEarDeadline(); }, Qt::QueuedConnection);
+        if (!IsAAPConnected()) {
+            _stateMgr.SetDiscardHold(false);
+            if (!_stateMgr.Disconnect()) {
+                QMetaObject::invokeMethod(
+                    this, [this] { ScheduleEarDeadline(); }, Qt::QueuedConnection);
+            }
         }
+        else {
+            // The lost timer would otherwise discard the BLE state after the silent interval;
+            // hold it so the tray keeps model and controls while AAP still drives the device.
+            _stateMgr.SetDiscardHold(true);
+        }
+    }
+
+    if (doConnect) {
+        _stateMgr.SetDiscardHold(false);
     }
 
     QMetaObject::invokeMethod(
@@ -2358,6 +2371,21 @@ void Manager::OnAAPDisconnected(AAP::AAPAttempt attempt)
             _batteryFusion.Reset();
         }
         RequestFusedStatePublish();
+
+        // BLE was already gone, so the held cached state must now be discarded explicitly;
+        // the lost timer only skips while the hold is on.
+        bool bleConnected = false;
+        {
+            std::lock_guard lock{_mutex};
+            bleConnected = _deviceConnected;
+        }
+        if (!bleConnected) {
+            _stateMgr.SetDiscardHold(false);
+            if (!_stateMgr.Disconnect()) {
+                QMetaObject::invokeMethod(
+                    this, [this] { ScheduleEarDeadline(); }, Qt::QueuedConnection);
+            }
+        }
     }
 
     // A new session starts without a suppression window, so the first gesture after a reconnect
