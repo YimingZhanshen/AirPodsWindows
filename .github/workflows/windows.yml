@@ -47,6 +47,12 @@ jobs:
       run:
         shell: pwsh
 
+    env:
+      # The windows-2022 image ships Ninja; without this vcpkg downloads its own copy from
+      # GitHub releases during compiler detection, which is exactly what rate-limits (HTTP 618)
+      # and fails a build that changed nothing but a version string.
+      VCPKG_FORCE_SYSTEM_BINARIES: '1'
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -92,26 +98,64 @@ jobs:
 
       # The whole vcpkg checkout (including the bootstrapped vcpkg.exe) is
       # reused across runs; runners are same-platform so the tool stays valid.
-      # v2: the v1 entry may hold a --depth 1 checkout saved by a failed run
-      # (actions/cache saves on failure too), which cannot serve the baseline.
+      # The key is the builtin-baseline, not vcpkg.json: a version bump never
+      # changes which vcpkg build is needed, so it must not evict a warm cache
+      # and force a fresh GitHub fetch on an already rate-limited runner.
+      - name: Resolve vcpkg baseline
+        id: vcpkg-baseline
+        timeout-minutes: 2
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          if (-not $baseline) { throw 'vcpkg.json has no builtin-baseline.' }
+          "key=$baseline" >> $env:GITHUB_OUTPUT
+
       - name: Cache vcpkg
         id: vcpkg-cache
         uses: actions/cache@v4
         timeout-minutes: 15
         with:
           path: Build/vcpkg
-          key: vcpkg-v2-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-v3-${{ steps.vcpkg-baseline.outputs.key }}
 
       # Full history required: vcpkg.json pins builtin-baseline to a specific
       # commit and vcpkg `git show`s it, which a --depth 1 clone cannot serve.
       # The cache above keeps the full checkout warm so this only runs when the
-      # baseline (vcpkg.json) changes.
+      # baseline changes. The bootstrap downloads vcpkg itself from GitHub, so
+      # retry it: a 618 from the release CDN is transient, not a code problem.
       - name: Clone and bootstrap vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
         timeout-minutes: 25
         run: |
-          git clone https://github.com/microsoft/vcpkg.git Build/vcpkg
-          & Build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          $attempt = 0
+          while ($true) {
+            try {
+              if ((Test-Path 'Build/vcpkg') -and -not (Test-Path 'Build/vcpkg/.git')) {
+                # A previous attempt died mid-clone; the leftover tree cannot be reused.
+                Remove-Item -Recurse -Force 'Build/vcpkg'
+              }
+              if (-not (Test-Path 'Build/vcpkg/.git')) {
+                git clone https://github.com/microsoft/vcpkg.git Build/vcpkg
+              }
+              & Build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+              if ($LASTEXITCODE -ne 0) { throw "bootstrap-vcpkg exited $LASTEXITCODE" }
+              break
+            }
+            catch {
+              $attempt++
+              if ($attempt -ge 3) { throw }
+              Write-Host "vcpkg bootstrap attempt $attempt failed: $_"
+              Start-Sleep -Seconds (20 * $attempt)
+            }
+          }
+
+      - name: Verify system Ninja
+        # VCPKG_FORCE_SYSTEM_BINARIES makes vcpkg use this binary instead of
+        # downloading one; fail with a readable message if an image ever drops it.
+        timeout-minutes: 2
+        run: |
+          $ninja = (Get-Command ninja -ErrorAction SilentlyContinue)
+          if (-not $ninja) { throw 'ninja is not on PATH; vcpkg cannot detect the compiler.' }
+          ninja --version
 
       - name: Configure
         # NOTE: no CMAKE_<LANG>_COMPILER_LAUNCHER (sccache) here — the Visual
