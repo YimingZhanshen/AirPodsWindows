@@ -183,7 +183,7 @@ void TrayIcon::UpdateLowBatteryNotification(const Core::AirPods::State &state)
         return;
     }
 
-    const auto level = [](const Core::Battery &battery) -> std::optional<uint32_t> {
+    const auto level = [](const Core::AirPods::Battery &battery) -> std::optional<uint32_t> {
         return battery.Available() ? std::optional<uint32_t>{battery.Value()} : std::nullopt;
     };
     const Core::BatteryAlert::Monitor::Levels levels{

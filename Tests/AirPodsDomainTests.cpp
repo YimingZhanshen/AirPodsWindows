@@ -4517,8 +4517,8 @@ void AirPodsDomainTests::FiveLocalesMatchTheReferenceCatalog()
             qPrintable(locale + " empty: " + key));
     }
     // The whole catalog must be finished, not just this release's new strings.
-    for (const auto &[key, entry] : entries) {
-        QVERIFY2(!entry.unfinished, qPrintable(locale + " unfinished: " + key));
+    for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+        QVERIFY2(!it->unfinished, qPrintable(locale + " unfinished: " + it.key()));
     }
 }
 
