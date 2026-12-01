@@ -874,12 +874,14 @@ void AirPodsDomainTests::StaleAapLossKeepsLiveSessionReported()
 void AirPodsDomainTests::BleDropKeepsStateUntilAapEnds()
 {
     Core::AirPods::Manager manager;
-    manager._deviceConnected = true;
-    QVERIFY(manager.OnAdvertisementReceived(
-        MakeAdvertisementData(0x1234, -45, Side::Left, 8, 7, 5, 0x2030),
-        manager._earResetGeneration.load()));
+    // Seed the cache directly: going through OnAdvertisementReceived would also kick off a
+    // real AAP connect attempt for ANC models, racing this test's manual session.
+    QVERIFY(manager._stateMgr
+                .OnAdvReceived(Advertisement{MakeAdvertisementData(0x1234, -45, Side::Left)})
+                .has_value());
     QVERIFY(manager._stateMgr.GetCurrentState().has_value());
 
+    manager._deviceConnected = true;
     manager._aapMgr._connected = true;
     manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Disconnected);
     QVERIFY(manager._stateMgr.GetCurrentState().has_value());
