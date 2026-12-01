@@ -660,6 +660,45 @@ private Q_SLOTS:
         automatic->setChecked(false);
     }
 
+    void UpdateCheckAndLowBatterySettingsAreExposed()
+    {
+        Core::Settings::Save(Core::Settings::GetDefault());
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::SettingsWindow settings{[] { return 0; }, quickConnect};
+
+        auto *update = settings.findChild<QCheckBox *>("cbCheckForUpdates");
+        QVERIFY2(update != nullptr, "Settings must expose the automatic update switch");
+        QVERIFY(update->isChecked());
+        update->setChecked(false);
+        QVERIFY(!Core::Settings::GetCurrent().auto_update_check);
+        update->setChecked(true);
+        QVERIFY(Core::Settings::GetCurrent().auto_update_check);
+
+        auto *notification = settings.findChild<QCheckBox *>("cbLowBatteryNotification");
+        QVERIFY2(notification != nullptr, "Settings must expose the low-battery notification");
+        QVERIFY(notification->isChecked());
+        auto *slider = settings.findChild<QSlider *>("hsLowBatteryThreshold");
+        QVERIFY(slider != nullptr);
+        QCOMPARE(slider->minimum(), 5);
+        QCOMPARE(slider->maximum(), 50);
+        QCOMPARE(slider->value(), 20);
+        auto *valueLabel = settings.findChild<QLabel *>("lblLowBatteryThresholdValue");
+        QVERIFY(valueLabel != nullptr);
+        QCOMPARE(valueLabel->text(), QStringLiteral("20%"));
+
+        slider->setValue(35);
+        QCOMPARE(Core::Settings::GetCurrent().low_battery_threshold, uint8_t{35});
+        QCOMPARE(valueLabel->text(), QStringLiteral("35%"));
+
+        notification->setChecked(false);
+        QVERIFY(!slider->isEnabled());
+        QVERIFY(!Core::Settings::GetCurrent().low_battery_notification);
+        notification->setChecked(true);
+        QVERIFY(slider->isEnabled());
+        Core::Settings::Save(Core::Settings::GetDefault());
+    }
+
     // P5: the PPE cap control must span the full 0-100 wire range (the retired adaptive
     // transparency slider was capped at 50), surface its current value, and restore to 25.
     void PpeCapSliderSpansFullRangeAndRestoresDefault()
