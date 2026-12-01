@@ -952,6 +952,59 @@ private slots:
         QVERIFY(!ParseHeadTrackingData(frame).has_value());
     }
 
+    void HeadTrackingClassifierEnforcesVariantLengths()
+    {
+        auto makeFrame = [](std::size_t size, std::uint8_t declared) {
+            std::vector<uint8_t> frame(size, 0x00);
+            constexpr std::array<uint8_t, 10> prefix{0x04, 0x00, 0x04, 0x00, 0x17,
+                                                     0x00, 0x00, 0x00, 0x10, 0x00};
+            std::copy(prefix.begin(), prefix.end(), frame.begin());
+            frame[10] = declared;
+            return frame;
+        };
+
+        QVERIFY(IsHeadTrackingStreamRecord(makeFrame(79, 0x43)));
+        QVERIFY(!IsHeadTrackingStreamRecord(makeFrame(78, 0x43)));
+        QVERIFY(!IsHeadTrackingStreamRecord(makeFrame(70, 0x43)));
+        QVERIFY(IsHeadTrackingStreamRecord(makeFrame(70, 0x44)));
+        QVERIFY(IsHeadTrackingStreamRecord(makeFrame(70, 0x45)));
+        QVERIFY(!IsHeadTrackingStreamRecord(makeFrame(69, 0x44)));
+        QVERIFY(!IsHeadTrackingStreamRecord(makeFrame(70, 0x46)));
+
+        auto reserved = makeFrame(70, 0x44);
+        reserved[11] = 0x01;
+        QVERIFY(!IsHeadTrackingStreamRecord(reserved));
+    }
+
+    void HeadTrackingUnclassifiedSensorShapeReportsSignature()
+    {
+        auto makeFrame = [](std::size_t size, std::uint8_t declared) {
+            std::vector<uint8_t> frame(size, 0x00);
+            constexpr std::array<uint8_t, 10> prefix{0x04, 0x00, 0x04, 0x00, 0x17,
+                                                     0x00, 0x00, 0x00, 0x10, 0x00};
+            std::copy(prefix.begin(), prefix.end(), frame.begin());
+            frame[10] = declared;
+            return frame;
+        };
+
+        const auto future = DescribeUnclassifiedSensorFrame(makeFrame(70, 0x42));
+        QVERIFY(future.has_value());
+        QCOMPARE(future->size, size_t{70});
+        QCOMPARE(static_cast<int>(future->byte10), 0x42);
+
+        // A truncated Pro 3 record is sensor-shaped too, so the owner can report its length.
+        QVERIFY(DescribeUnclassifiedSensorFrame(makeFrame(70, 0x43)).has_value());
+
+        // Start/stop commands share the prefix but are below the sensor floor.
+        QVERIFY(!DescribeUnclassifiedSensorFrame(makeFrame(27, 0x0F)).has_value());
+
+        // Classified records and other opcodes are not diagnostics.
+        QVERIFY(!DescribeUnclassifiedSensorFrame(makeFrame(70, 0x44)).has_value());
+        auto otherOpcode = makeFrame(70, 0x44);
+        otherOpcode[4] = 0x09;
+        QVERIFY(!DescribeUnclassifiedSensorFrame(otherOpcode).has_value());
+    }
+
     //////////////////////////////////////////////////
     // Device information records (opcode 0x001D, blueprint 2.1)
     //

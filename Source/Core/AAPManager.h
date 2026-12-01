@@ -26,6 +26,7 @@
 #include <optional>
 #include <memory>
 #include <stop_token>
+#include <unordered_set>
 
 #include "AAP.h"
 #include "AAPAtt.h"
@@ -266,6 +267,10 @@ private:
     // Device information (blueprint 2.1) from the accessory-pushed 0x001D
     // record. Privacy: never written to logs or the diagnostics report.
     std::optional<AAPDeviceInfo> _deviceInfo;
+
+    // Framing signatures of unclassified 0x17 sensor-shaped frames already reported in this
+    // attempt; guarded by _mutex and cleared with the session.
+    std::unordered_set<std::uint32_t> _unclassifiedSensorSignatures;
 
     // ATT path probe (blueprint 0.3): deadline in steady_clock milliseconds,
     // 0 when no probe is outstanding. GetAttPathState flips Pending to

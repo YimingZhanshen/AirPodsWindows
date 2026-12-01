@@ -210,6 +210,7 @@ bool Manager::Connect(AAPAttempt attempt, std::stop_token stopToken)
         _deviceInfo.reset();
         _handshakeAckObserved = false;
         _featureFlagsAckObserved = false;
+        _unclassifiedSensorSignatures.clear();
 
         // A natural EOF intentionally leaves its reader joinable. Retire it before creating the
         // replacement so assignment can never destroy a live thread.
@@ -598,6 +599,7 @@ void Manager::Disconnect()
         _ppeCapLevel.reset();
         _handshakeAckObserved = false;
         _featureFlagsAckObserved = false;
+        _unclassifiedSensorSignatures.clear();
         // Privacy + correctness: device information (serials) belongs to this
         // session only (blueprint 2.1).
         _deviceInfo.reset();
@@ -1944,6 +1946,28 @@ void Manager::ProcessPacket(
         return;
     }
 
+    // A sensor-shaped frame this build cannot classify (a future variant or a truncated Pro 3
+    // record) is reported once per signature per attempt with framing bytes only, so owners of
+    // other models get an actionable log without the payload ever reaching it.
+    if (const auto unclassified = DescribeUnclassifiedSensorFrame(packet);
+        unclassified.has_value())
+    {
+        const std::uint32_t signature =
+            (static_cast<std::uint32_t>(unclassified->size & 0xFFFF) << 16) |
+            (static_cast<std::uint32_t>(unclassified->byte10) << 8) |
+            static_cast<std::uint32_t>(unclassified->byte11);
+        bool firstObservation = false;
+        {
+            std::lock_guard lock{_mutex};
+            firstObservation = _unclassifiedSensorSignatures.insert(signature).second;
+        }
+        if (firstObservation) {
+            LOG(Warn, "AAP: Unclassified 0x17 sensor frame ({} bytes, byte10=0x{:02X})",
+                unclassified->size, unclassified->byte10);
+        }
+        return;
+    }
+
     // Log unknown packets for debugging
     LOG(Trace, "AAP: Received unknown packet ({} bytes)", packet.size());
 }
@@ -1990,6 +2014,7 @@ void Manager::ReaderLoop(
         _batterySnapshot.reset();
         _handshakeAckObserved = false;
         _featureFlagsAckObserved = false;
+        _unclassifiedSensorSignatures.clear();
         active = _attempt;
         callback = _callbacks.onDisconnected;
     }

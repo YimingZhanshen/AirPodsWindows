@@ -629,6 +629,18 @@ private slots:
 
         legacy.resize(69);
         QCOMPARE(AAPMessage::Validate(legacy), AAPMessage::ValidationResult::TruncatedAap);
+
+        // 0x45 shares the 70-byte floor but gets its own wire-length case; a 0x44-only fixture
+        // would not catch a regression that special-cases just that subcode.
+        auto alternate = std::vector<uint8_t>(70, 0x00);
+        alternate[0] = 0x04;
+        alternate[2] = 0x04;
+        alternate[4] = 0x17;
+        alternate[10] = 0x45;
+        QCOMPARE(AAPMessage::Validate(alternate), AAPMessage::ValidationResult::Valid);
+
+        alternate.resize(69);
+        QCOMPARE(AAPMessage::Validate(alternate), AAPMessage::ValidationResult::TruncatedAap);
     }
 
     // 0x17 commands carry their payload length at bytes 10-11 instead of a fixed floor: the
