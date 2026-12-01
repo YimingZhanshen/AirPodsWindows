@@ -1523,8 +1523,9 @@ private slots:
         QVERIFY(!outcome->rollBackDesired);
         QCOMPARE(
             broker.Desired(AAPCommandKind::SetPersonalizedVolume), std::optional<uint32_t>{0x01});
-        QCOMPARE(
-            broker.Confirmed(AAPCommandKind::SetPersonalizedVolume), std::optional<uint32_t>{0x01});
+        // No echo means no confirmed baseline: the write settles as sent-but-unconfirmed, and
+        // keeping the desired value queued is what stops the old two-second rollback.
+        QVERIFY(!broker.Confirmed(AAPCommandKind::SetPersonalizedVolume).has_value());
 
         broker.EndSession();
     }
