@@ -286,6 +286,20 @@ private slots:
             Hex({0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x26, 0x02, 0x00, 0x00, 0x00}));
     }
 
+    void CommandConfirmModesMatchFirmwareEvidence()
+    {
+        using namespace Core::AAP;
+        // Pro 3 executes 0x26 silently (2026-12-01 logs): no echo, connection report only.
+        QVERIFY(AAPCommandBroker::ModeFor(AAPCommandKind::SetPersonalizedVolume) ==
+                AAPConfirmMode::Unverifiable);
+        QVERIFY(AAPCommandBroker::ModeFor(AAPCommandKind::SetConversationalAwareness) ==
+                AAPConfirmMode::Unverifiable);
+        QVERIFY(AAPCommandBroker::ModeFor(AAPCommandKind::SetNoiseControl) ==
+                AAPConfirmMode::Echo);
+        QVERIFY(AAPCommandBroker::ModeFor(AAPCommandKind::SetAutomaticEarDetection) ==
+                AAPConfirmMode::Echo);
+    }
+
     void AdaptiveNoisePacketCarriesLevel()
     {
         // D3 keeps this wire untouched: control command 0x2E (AutoAncStrength). 0x39 is
@@ -1486,6 +1500,33 @@ private slots:
         QVERIFY(outcome.has_value());
         QCOMPARE(outcome->settlement, AAPCommandSettlement::AppliedUnconfirmed);
         QVERIFY(!outcome->rollBackDesired);
+    }
+
+    void PersonalizedVolumeSettlesAppliedWithoutEcho()
+    {
+        using namespace Core::AAP;
+        AAPTestSupport::ManualClock clock;
+        OutcomeQueue outcomes;
+        // Deliberately the default mode table: 0x26 must not wait for an echo at all.
+        AAPCommandBroker::Config config;
+        config.clock.now = [&clock] { return clock.Now(); };
+        config.clock.advance = [&clock](std::chrono::milliseconds delta) { clock.Advance(delta); };
+        AAPCommandBroker broker(
+            [](const AAPCommand &, uint64_t, std::stop_token) { return true; },
+            [&](const AAPCommandOutcome &outcome) { outcomes.Push(outcome); }, config);
+        broker.BeginSession(1);
+
+        QVERIFY(broker.Submit({AAPCommandKind::SetPersonalizedVolume, 0x01}).accepted);
+        const auto outcome = outcomes.Wait();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->settlement, AAPCommandSettlement::AppliedUnconfirmed);
+        QVERIFY(!outcome->rollBackDesired);
+        QCOMPARE(
+            broker.Desired(AAPCommandKind::SetPersonalizedVolume), std::optional<uint32_t>{0x01});
+        QCOMPARE(
+            broker.Confirmed(AAPCommandKind::SetPersonalizedVolume), std::optional<uint32_t>{0x01});
+
+        broker.EndSession();
     }
 
     void CancellationNotificationCannotBeLost()

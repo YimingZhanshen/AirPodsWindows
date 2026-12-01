@@ -32,7 +32,10 @@ const std::array<AAPConfirmMode, kAAPCommandKindCount> &AAPCommandBroker::Defaul
         // toggle is applied (ntpods AAP Definitions, iOS 26 captures), so there is no echo to
         // wait for; the write is reported as applied without confirmation.
         AAPConfirmMode::Unverifiable, // SetConversationalAwareness 0x28
-        AAPConfirmMode::Echo,         // SetPersonalizedVolume      0x26
+        // Pro 3 (284B, 2026-12-01): both 0x26 01 and 0x26 02 are executed silently; the next
+        // connection reports the new state, but no echo ever arrives on the live session. Like
+        // 0x28, settle as applied and let the connection-time notification recalibrate.
+        AAPConfirmMode::Unverifiable, // SetPersonalizedVolume      0x26
         AAPConfirmMode::Readback,     // SetLoudSoundReduction      ATT handle 0x1B
         AAPConfirmMode::Echo,         // SetPpeCapLevel             0x38
         AAPConfirmMode::Echo,         // SetAdaptiveNoiseLevel      0x2E optional firmware echo
