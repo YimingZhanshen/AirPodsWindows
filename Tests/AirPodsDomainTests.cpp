@@ -875,7 +875,9 @@ void AirPodsDomainTests::BleDropKeepsStateUntilAapEnds()
 {
     Core::AirPods::Manager manager;
     // Seed the cache directly: going through OnAdvertisementReceived would also kick off a
-    // real AAP connect attempt for ANC models, racing this test's manual session.
+    // real AAP connect attempt for ANC models, racing this test's manual session. The default
+    // floor rejects every advertisement until Manager applies the user setting.
+    manager._stateMgr.OnRssiMinChanged(-80);
     QVERIFY(manager._stateMgr
                 .OnAdvReceived(Advertisement{MakeAdvertisementData(0x1234, -45, Side::Left)})
                 .has_value());
