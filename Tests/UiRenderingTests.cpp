@@ -700,6 +700,30 @@ private Q_SLOTS:
         Core::Settings::Save(Core::Settings::GetDefault());
     }
 
+    // A fetch already in flight when the switch is turned off must not notify afterwards.
+    void UpdateNotificationDroppedWhenChecksDisabled()
+    {
+        Core::Settings::Save(Core::Settings::GetDefault());
+        Gui::MainWindow window;
+        int silentNotifications = 0;
+        QObject::connect(
+            &window, &Gui::MainWindow::SilentUpdateAvailable, &window,
+            [&](const Core::Update::ReleaseInfo &) { ++silentNotifications; });
+
+        Core::Update::ReleaseInfo releaseInfo;
+        releaseInfo.version = QVersionNumber{9, 9, 9};
+
+        Core::Settings::ModifiableAccess()->auto_update_check = false;
+        window.VersionUpdateAvailableSafely(releaseInfo, true);
+        QCOMPARE(silentNotifications, 0);
+
+        Core::Settings::ModifiableAccess()->auto_update_check = true;
+        window.VersionUpdateAvailableSafely(releaseInfo, true);
+        QCOMPARE(silentNotifications, 1);
+
+        Core::Settings::Save(Core::Settings::GetDefault());
+    }
+
     // P5: the PPE cap control must span the full 0-100 wire range (the retired adaptive
     // transparency slider was capped at 50), surface its current value, and restore to 25.
     void PpeCapSliderSpansFullRangeAndRestoresDefault()

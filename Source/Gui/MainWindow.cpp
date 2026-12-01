@@ -596,6 +596,12 @@ void MainWindow::VersionUpdateAvailable(const Core::Update::ReleaseInfo &release
 {
     LOG(Info, "MainWindow::VersionUpdateAvailable: silent: `{}`", silent);
 
+    // Stop() only cancels the timer; a fetch already in flight can land after the user turned
+    // the switch off, and the setting promises to end update notifications.
+    if (!Core::Settings::GetCurrent().auto_update_check) {
+        return;
+    }
+
     if (!silent) {
         AskUserUpdate(releaseInfo);
     }
