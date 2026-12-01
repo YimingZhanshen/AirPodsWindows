@@ -22,6 +22,7 @@
 #include <QTest>
 #include <QTranslator>
 #include <QPlainTextEdit>
+#include <QMenu>
 #include <QProcess>
 #include <QAbstractButton>
 #include <QProgressBar>
@@ -458,6 +459,32 @@ private Q_SLOTS:
         QVERIFY(!plain.contains(QStringLiteral("(AAP)")));
         QVERIFY(!plain.contains(QStringLiteral("different battery values")));
         QVERIFY(plain.contains(QStringLiteral("Left: 90%")));
+    }
+
+    void NoiseControlSubmenuUsesPopupSurface()
+    {
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::TrayIcon tray{[] { return 0; }, quickConnect};
+
+        QMenu *submenu = nullptr;
+        const auto menus = tray.findChildren<QMenu *>();
+        for (auto *menu : menus) {
+            for (auto *action : menu->actions()) {
+                if (action->menu() != nullptr) {
+                    submenu = action->menu();
+                    break;
+                }
+            }
+            if (submenu != nullptr) {
+                break;
+            }
+        }
+
+        QVERIFY(submenu != nullptr);
+        QVERIFY(submenu->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(!submenu->autoFillBackground());
+        QVERIFY(submenu->property(Gui::Theme::Manager::kSkipDwmProperty).toBool());
     }
 
     void TrayQuitExitsWithBatteryWindowVisible()

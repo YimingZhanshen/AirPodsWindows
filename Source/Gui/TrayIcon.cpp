@@ -79,6 +79,10 @@ TrayIcon::TrayIcon(
     _menu->addAction(_actionLinkToggle);
     _menu->addSeparator();
     _menu->addMenu(_noiseControlMenu);
+    // A submenu is a separate popup window. The shared QMenu style is transparent, so only a
+    // configured popup paints its own surface; without this the noise submenu's dark text lands
+    // on the bare DWM shadow in light mode.
+    Theme::ConfigurePopupSurface(_noiseControlMenu);
     _menu->addSeparator();
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
