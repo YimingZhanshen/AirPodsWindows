@@ -50,7 +50,7 @@ Confirm that the workflow completed successfully, then download both installer a
 that their SHA-256 values match:
 
 ```powershell
-$version = '1.4.0'
+$version = '1.4.1'
 $win64Hash = (Get-FileHash ".\AirPodsWindows-$version-win64.exe" -Algorithm SHA256).Hash
 $bridgeHash = (Get-FileHash ".\AirPodsWindows-$version-win32-bridge.exe" -Algorithm SHA256).Hash
 if ($win64Hash -ne $bridgeHash) { throw 'Installer hashes do not match.' }

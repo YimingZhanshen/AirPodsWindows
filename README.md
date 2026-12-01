@@ -28,7 +28,7 @@
 > AirPodsWindows keeps everything the upstream project offers and adds the part upstream does not have:
 > **full ANC control on Windows** through the [MagicAAP driver](https://magicpods.app/magicaap/) —
 > noise-control modes, conversational awareness with a speaking-volume slider, personalized volume,
-> loud-sound reduction, a hearing protection cap, adaptive noise strength, and a tray noise-control
+> loud-sound reduction, adaptive noise strength, and a tray noise-control
 > menu.
 > Looking for the original project? → [SpriteOvO/AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop)
 
@@ -39,7 +39,7 @@
 | Battery, ear detection, popup animations, light/dark themes | ✅ | ✅ |
 | **Windows ANC control** — Off / Noise Cancellation / Transparency / Adaptive | ❌ | ✅ (MagicAAP driver) |
 | Conversational awareness **+ speaking-volume reduction slider** | ❌ | ✅ |
-| Personalized volume · loud-sound reduction · hearing protection cap · adaptive noise strength | ❌ | ✅ |
+| Personalized volume · loud-sound reduction · adaptive noise strength | ❌ | ✅ |
 | Tray noise-control menu | ❌ | ✅ |
 | Releases & in-app updater point to | `SpriteOvO/AirPodsDesktop` | **`YimingZhanshen/AirPodsWindows`** |
 | Issue tracker for this build | upstream issues | this repository |
