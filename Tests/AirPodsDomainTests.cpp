@@ -327,6 +327,9 @@ private Q_SLOTS:
     void AirPods5VariantsExposeAapCapabilities();
     void ManagerUsesResolvedModelForStateAndFiltering();
     void NaturalEofClearsDeviceInfoBeforeSignal();
+    void BleDropWithLiveAapKeepsConnectionReported();
+    void AapDropAfterBleDropReportsDisconnectedOnce();
+    void AapDropWithBleConnectedKeepsReportedConnection();
     void RejectsUnknownModelNumberWithoutGuessing();
     void ModelProductIdUnionMatchesExpectedEntries();
     void ParsesAdvertisementState();
@@ -723,6 +726,99 @@ void AirPodsDomainTests::NaturalEofClearsDeviceInfoBeforeSignal()
     QCOMPARE(refreshes, 1);
     QVERIFY(signalSawEmpty);
     QVERIFY(!manager.GetAAPDeviceInfo().has_value());
+}
+
+void AirPodsDomainTests::BleDropWithLiveAapKeepsConnectionReported()
+{
+    Core::AirPods::Manager manager;
+    int changes = 0;
+    bool lastConnected = false;
+    QObject::connect(
+        &manager, &Core::AirPods::Manager::DeviceConnectionChanged, &manager,
+        [&](bool connected) {
+            ++changes;
+            lastConnected = connected;
+        });
+
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Connected);
+    QCOMPARE(changes, 1);
+    QVERIFY(lastConnected);
+
+    manager._aapMgr._connected = true;
+    manager._currentNoiseControlMode =
+        static_cast<int>(Core::AAP::NoiseControlMode::Adaptive);
+
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Disconnected);
+
+    // The session is still live, so the tray must not report a disconnect or drop the mode.
+    QCOMPARE(changes, 1);
+    QVERIFY(lastConnected);
+    QVERIFY(manager.IsAAPConnected());
+    QCOMPARE(
+        manager._currentNoiseControlMode.load(),
+        static_cast<int>(Core::AAP::NoiseControlMode::Adaptive));
+}
+
+void AirPodsDomainTests::AapDropAfterBleDropReportsDisconnectedOnce()
+{
+    Core::AirPods::Manager manager;
+    int changes = 0;
+    bool lastConnected = true;
+    QObject::connect(
+        &manager, &Core::AirPods::Manager::DeviceConnectionChanged, &manager,
+        [&](bool connected) {
+            ++changes;
+            lastConnected = connected;
+        });
+
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Connected);
+    manager._aapMgr._connected = true;
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Disconnected);
+    QCOMPARE(changes, 1);
+
+    const auto begun = manager._aapConnection.Begin(0x1234);
+    QVERIFY(begun.started);
+    QVERIFY(manager._aapConnection.TransportConnected(begun.attempt));
+    QVERIFY(manager._aapConnection.Connected(
+        begun.attempt, Core::AAP::AAPConnectionStateMachine::Clock::now()));
+    manager._aapMgr._connected = false;
+
+    manager.OnAAPDisconnected(begun.attempt);
+    QCOMPARE(changes, 2);
+    QVERIFY(!lastConnected);
+
+    // A repeated loss report from the retired session must not flap the tray again.
+    manager.OnAAPDisconnected(begun.attempt);
+    QCOMPARE(changes, 2);
+}
+
+void AirPodsDomainTests::AapDropWithBleConnectedKeepsReportedConnection()
+{
+    Core::AirPods::Manager manager;
+    int changes = 0;
+    bool lastConnected = false;
+    QObject::connect(
+        &manager, &Core::AirPods::Manager::DeviceConnectionChanged, &manager,
+        [&](bool connected) {
+            ++changes;
+            lastConnected = connected;
+        });
+
+    manager.OnBoundDeviceConnectionStateChanged(Core::Bluetooth::DeviceState::Connected);
+    manager._aapMgr._connected = true;
+
+    const auto begun = manager._aapConnection.Begin(0x1234);
+    QVERIFY(begun.started);
+    QVERIFY(manager._aapConnection.TransportConnected(begun.attempt));
+    QVERIFY(manager._aapConnection.Connected(
+        begun.attempt, Core::AAP::AAPConnectionStateMachine::Clock::now()));
+    manager._aapMgr._connected = false;
+
+    manager.OnAAPDisconnected(begun.attempt);
+
+    // ANC features are gone, but the BLE link still keeps the device reported as connected.
+    QCOMPARE(changes, 1);
+    QVERIFY(lastConnected);
 }
 
 void AirPodsDomainTests::RejectsUnknownModelNumberWithoutGuessing()

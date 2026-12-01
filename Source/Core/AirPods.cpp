@@ -717,6 +717,8 @@ void Manager::OnBoundDeviceAddressChanged(uint64_t address)
         QMetaObject::invokeMethod(this, [this] { ScheduleEarDeadline(); }, Qt::QueuedConnection);
     }
 
+    // Unbinding retires the device regardless of a still-closing AAP session.
+    _reportedDeviceConnected.store(false);
     emit DeviceConnectionChanged(false);
     QMetaObject::invokeMethod(this, [this] { StopScanner(); }, Qt::QueuedConnection);
 
@@ -824,7 +826,6 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
         }
     }
 
-    emit DeviceConnectionChanged(newDeviceConnected);
     QMetaObject::invokeMethod(
         this,
         [this, newDeviceConnected] {
@@ -837,17 +838,34 @@ void Manager::OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state)
         },
         Qt::QueuedConnection);
 
-    if (doDisconnect) {
+    // A BLE link drop does not end a live AAP session: the headset is still controllable, so
+    // keep the session and its cached state until AAP is gone too.
+    if (doDisconnect && !IsAAPConnected()) {
         DisconnectAAP();
         _currentNoiseControlMode = -1;
     }
 
-    if (doConnect && hasBoundDevice) {
+    if (doConnect && hasBoundDevice && !IsAAPConnected()) {
         ConnectAAP();
     }
 
+    PublishDeviceConnection(IsAAPConnected());
+
     LOG(Info, "The device we bound is updated. current: {}, new: {}", oldDeviceConnected,
         newDeviceConnected);
+}
+
+void Manager::PublishDeviceConnection(bool aapConnected)
+{
+    bool bleConnected = false;
+    {
+        std::lock_guard lock{_mutex};
+        bleConnected = _deviceConnected;
+    }
+    const bool connected = bleConnected || aapConnected;
+    if (_reportedDeviceConnected.exchange(connected) != connected) {
+        emit DeviceConnectionChanged(connected);
+    }
 }
 
 void Manager::ConnectAAP()
@@ -2269,6 +2287,7 @@ void Manager::OnAAPConnected(AAP::AAPAttempt attempt)
 
     LOG(Info, "AAP connection established - ANC features available");
     emit AapConnectionStateChangedSafely(true);
+    PublishDeviceConnection(true);
 
     // The broker replays the complete desired snapshot; never fire an extra direct write here.
 
@@ -2335,6 +2354,7 @@ void Manager::OnAAPDisconnected(AAP::AAPAttempt attempt)
 
     LOG(Info, "AAP connection lost - ANC features unavailable");
     emit AapConnectionStateChangedSafely(false);
+    PublishDeviceConnection(false);
 
     // The stream died with the transport. Only the matching generation may end the current
     // readout; a late loss report from an older session must not freeze a newer stream.

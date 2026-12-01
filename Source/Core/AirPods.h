@@ -494,6 +494,7 @@ private:
     QString _deviceName;
     Model _boundModel{Model::Unknown};
     bool _deviceConnected{false};
+    std::atomic<bool> _reportedDeviceConnected{false};
     Details::LinkSuppressionState _manualLinkSuppressed;
     std::atomic<bool> _scannerWanted{false};
     std::atomic<bool> _automaticEarDetection{false};
@@ -572,6 +573,9 @@ private:
 
     void CompleteBoundDeviceLookup(uint64_t address, std::optional<Bluetooth::Device> device);
     void OnBoundDeviceConnectionStateChanged(Bluetooth::DeviceState state);
+    // Emits DeviceConnectionChanged only when the combined truth (BLE link or live AAP
+    // session) changes; a BLE drop alone is not a disconnect while AAP still works.
+    void PublishDeviceConnection(bool aapConnected);
     void OnStateChanged(Details::StateManager::UpdateEvent updateEvent, uint64_t resetGeneration);
     void OnLidOpened(bool opened);
     void OnEarStateChanged(EarState state);
