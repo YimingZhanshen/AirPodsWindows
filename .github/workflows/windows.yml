@@ -117,13 +117,25 @@ jobs:
           path: Build/vcpkg
           key: vcpkg-v3-${{ steps.vcpkg-baseline.outputs.key }}
 
+      - name: Verify system Ninja
+        # VCPKG_FORCE_SYSTEM_BINARIES makes vcpkg use this binary instead of
+        # downloading one; fail with a readable message before bootstrap rather
+        # than deep inside its compiler detection.
+        timeout-minutes: 2
+        run: |
+          $ninja = (Get-Command ninja -ErrorAction SilentlyContinue)
+          if (-not $ninja) { throw 'ninja is not on PATH; vcpkg cannot detect the compiler.' }
+          ninja --version
+
       # Full history required: vcpkg.json pins builtin-baseline to a specific
       # commit and vcpkg `git show`s it, which a --depth 1 clone cannot serve.
       # The cache above keeps the full checkout warm so this only runs when the
       # baseline changes. The bootstrap downloads vcpkg itself from GitHub, so
       # retry it: a 618 from the release CDN is transient, not a code problem.
+      # A cache hit is not trusted blindly: a run killed mid-clone can still be
+      # saved by actions/cache, so re-bootstrap whenever vcpkg.exe is missing.
       - name: Clone and bootstrap vcpkg
-        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true' || hashFiles('Build/vcpkg/vcpkg.exe') == ''
         timeout-minutes: 25
         run: |
           $attempt = 0
@@ -147,15 +159,6 @@ jobs:
               Start-Sleep -Seconds (20 * $attempt)
             }
           }
-
-      - name: Verify system Ninja
-        # VCPKG_FORCE_SYSTEM_BINARIES makes vcpkg use this binary instead of
-        # downloading one; fail with a readable message if an image ever drops it.
-        timeout-minutes: 2
-        run: |
-          $ninja = (Get-Command ninja -ErrorAction SilentlyContinue)
-          if (-not $ninja) { throw 'ninja is not on PATH; vcpkg cannot detect the compiler.' }
-          ninja --version
 
       - name: Configure
         # NOTE: no CMAKE_<LANG>_COMPILER_LAUNCHER (sccache) here — the Visual
