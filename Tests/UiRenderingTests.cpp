@@ -903,15 +903,17 @@ private Q_SLOTS:
 
         auto *recenter = card.findChild<QPushButton *>("htRecenterButton");
         QVERIFY(recenter != nullptr);
-        QVERIFY(recenter->isEnabled());
-        recenter->click();
-        QVERIFY(card.View().centered);
-        for (double value : card.View().sample.orientation) {
-            QCOMPARE(value, 0.0);
-        }
+        QVERIFY2(recenter->isEnabled(), "A live sample must enable the recenter button");
         QCOMPARE(
             card.findChild<QLabel *>("htPoseStateLabel")->text(),
-            QStringLiteral("Relative pose, not calibrated"));
+            QStringLiteral("Absolute pose, not calibrated"));
+
+        // The view model's recenter arithmetic is covered in AirPodsDomainTests; here the card
+        // only has to gate the button on the rendered sample.
+        Gui::HeadTrackingView empty;
+        empty.phase = Gui::HeadTrackingPhase::Armed;
+        card.ApplyView(empty);
+        QVERIFY(!recenter->isEnabled());
 
         // The raw rows stay selectable behind the details fold, closed by default.
         auto *details = card.findChild<QToolButton *>("htDetailsToggle");
