@@ -33,6 +33,7 @@
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
@@ -42,7 +43,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-
 #include "../Logger.h"
 
 namespace Core::BluetoothLink {
@@ -338,6 +338,11 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
     EndpointCollection collection;
     collection.readable = true;
     const auto addressToken = AddressToken(address);
+    // This walk runs on every poll of a link attempt; log the generic causes of
+    // "unreadable" once per process so a user report can be diagnosed from the
+    // log without flooding it.
+    static std::atomic<bool> loggedUnresolvedTopology{false};
+    static std::atomic<bool> loggedIncompleteCapability{false};
 
     auto enumerator = CreateDeviceEnumerator();
     if (!enumerator) {
@@ -355,7 +360,8 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
     }
 
     UINT count{};
-    if (FAILED(endpoints->GetCount(&count))) {
+    if (FAILED(result = endpoints->GetCount(&count))) {
+        LOG(Warn, "IMMDeviceCollection::GetCount failed. HRESULT: {:#x}", result);
         collection.readable = false;
         return collection;
     }
@@ -367,13 +373,15 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
         }
 
         OS::Windows::Com::UniquePtr<IMMDevice> endpoint;
-        if (FAILED(endpoints->Item(i, endpoint.ReleaseAndAddressOf()))) {
+        if (FAILED(result = endpoints->Item(i, endpoint.ReleaseAndAddressOf()))) {
+            LOG(Warn, "IMMDeviceCollection::Item({}) failed. HRESULT: {:#x}", i, result);
             collection.readable = false;
             continue;
         }
 
         DWORD state{};
-        if (FAILED(endpoint->GetState(&state))) {
+        if (FAILED(result = endpoint->GetState(&state))) {
+            LOG(Warn, "IMMDevice::GetState({}) failed. HRESULT: {:#x}", i, result);
             collection.readable = false;
             continue;
         }
@@ -383,6 +391,9 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             // Without the filter id we cannot know whether this endpoint
             // belongs to the target. Skipping it could turn a failed query
             // into false Absent/Disconnected evidence.
+            if (!loggedUnresolvedTopology.exchange(true)) {
+                LOG(Warn, "Bluetooth endpoint topology unresolved; link state reads as unreadable");
+            }
             collection.readable = false;
             continue;
         }
@@ -404,6 +415,12 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             row.disconnectSupported = SupportsOneShot(*ksControl, kOneShotDisconnectId);
             row.readable =
                 row.reconnectSupported.has_value() && row.disconnectSupported.has_value();
+            if (!row.readable && !loggedIncompleteCapability.exchange(true)) {
+                LOG(Warn,
+                    "BtAudio one-shot capability query incomplete (reconnect known: {}, "
+                    "disconnect known: {}); link state reads as unreadable",
+                    row.reconnectSupported.has_value(), row.disconnectSupported.has_value());
+            }
             if (state == DEVICE_STATE_ACTIVE) {
                 row.profileConnected = ReadJackConnection(*ksControl, stopToken);
             }
@@ -482,12 +499,24 @@ PairedLink ReadPairedLink(uint64_t address, std::stop_token stopToken)
                 link.readable = true;
             }
             else {
+                static std::atomic<bool> loggedDeviceInfoFailure{false};
+                if (!loggedDeviceInfoFailure.exchange(true)) {
+                    LOG(Warn, "BluetoothGetDeviceInfo failed. Error: {}", result);
+                }
                 missingOnly = false;
             }
             return true;
         });
 
-    if (!enumeration.started || !enumeration.completed || stopToken.stop_requested()) {
+    if (stopToken.stop_requested()) {
+        return {};
+    }
+    if (!enumeration.started || !enumeration.completed) {
+        static std::atomic<bool> loggedRadioFailure{false};
+        if (!loggedRadioFailure.exchange(true)) {
+            LOG(Warn, "Bluetooth radio enumeration failed (started: {}, completed: {}). Error: {}",
+                enumeration.started, enumeration.completed, enumeration.lastError);
+        }
         return {};
     }
     if (sawRadio && missingOnly) {
