@@ -378,6 +378,10 @@ private Q_SLOTS:
     void RecognizesHeadTrackingPackets();
     void HeadTrackingPresentationAgreesWithCoreParser();
     void HeadTrackingViewModelThrottlesAndTracksGenerations();
+    void RecenterDefinesZeroPose();
+    void RecenterOffsetsClampFullScale();
+    void RecenterClearsOnNewSession();
+    void PoseMappingClampsFullScale();
     void HeadTrackingIntentReplaysStartAndStop();
     void HeadTrackingIntentTogglingBackDuringStopResubmits();
     void HeadTrackingSettingPersistsWithoutAbiBump();
@@ -1024,6 +1028,96 @@ void AirPodsDomainTests::HeadTrackingViewModelThrottlesAndTracksGenerations()
     QVERIFY(model.OnCounts(counts, 8, Gui::HeadTrackingRecord::Stream, start + 1002ms).has_value());
     model.OnTransportDown(8, start + 1003ms);
     QCOMPARE(model.Phase(start + 1003ms), Gui::HeadTrackingPhase::LinkDown);
+}
+
+void AirPodsDomainTests::RecenterDefinesZeroPose()
+{
+    using Gui::HeadTrackingCounts;
+    using Gui::HeadTrackingRecord;
+    Gui::HeadTrackingViewModel model;
+    const Gui::HeadTrackingViewModel::TimePoint now{};
+    model.SetEnabled(true, now);
+    model.OnTransportUp(7, now);
+
+    HeadTrackingCounts counts;
+    counts.orientation = {9000, -12000, 14000};
+    counts.horizontalAcceleration = 4000;
+    counts.verticalAcceleration = -4000;
+    const auto view = model.OnCounts(counts, 7, HeadTrackingRecord::Stream, now);
+    QVERIFY(view.has_value());
+    QVERIFY(!view->centered);
+
+    QVERIFY(model.Recenter(now));
+    const auto centered = model.Present(now);
+    QVERIFY(centered.centered);
+    for (double value : centered.sample.orientation) {
+        QCOMPARE(value, 0.0);
+    }
+    // Recentring rewrites only the presented orientation; raw counts stay the device's.
+    QCOMPARE(centered.sample.raw.orientation[0], std::int16_t{9000});
+    QCOMPARE(centered.sample.raw.orientation[2], std::int16_t{14000});
+}
+
+void AirPodsDomainTests::RecenterOffsetsClampFullScale()
+{
+    using Gui::HeadTrackingCounts;
+    using Gui::HeadTrackingRecord;
+    Gui::HeadTrackingViewModel model;
+    const Gui::HeadTrackingViewModel::TimePoint now{};
+    model.SetEnabled(true, now);
+    model.OnTransportUp(7, now);
+
+    HeadTrackingCounts base;
+    base.orientation = {29491, 29491, 0}; // ~ +0.9 full scale
+    QVERIFY(model.OnCounts(base, 7, HeadTrackingRecord::Stream, now).has_value());
+    QVERIFY(model.Recenter(now));
+
+    HeadTrackingCounts opposite;
+    opposite.orientation = {-29491, -29491, 0}; // -0.9: a 1.8 full-scale offset
+    const auto view = model.OnCounts(
+        opposite, 7, HeadTrackingRecord::Stream,
+        now + Gui::HeadTrackingViewModel::kPublishInterval);
+    QVERIFY(view.has_value());
+    QCOMPARE(view->sample.orientation[0], -1.0);
+    QCOMPARE(view->sample.orientation[1], -1.0);
+}
+
+void AirPodsDomainTests::RecenterClearsOnNewSession()
+{
+    using Gui::HeadTrackingCounts;
+    using Gui::HeadTrackingRecord;
+    Gui::HeadTrackingViewModel model;
+    const Gui::HeadTrackingViewModel::TimePoint now{};
+    model.SetEnabled(true, now);
+    model.OnTransportUp(7, now);
+
+    HeadTrackingCounts counts;
+    counts.orientation = {8000, 9000, 10000};
+    QVERIFY(model.OnCounts(counts, 7, HeadTrackingRecord::Stream, now).has_value());
+    QVERIFY(model.Recenter(now));
+    QVERIFY(model.Present(now).centered);
+
+    // A new transport generation is a new device session: no stale zero point.
+    model.OnTransportUp(8, now);
+    QVERIFY(!model.Present(now).centered);
+    QVERIFY(!model.Present(now).hasSample);
+    QVERIFY(!model.Recenter(now)); // nothing to rebase yet
+}
+
+void AirPodsDomainTests::PoseMappingClampsFullScale()
+{
+    Gui::HeadTrackingSample sample;
+    sample.orientation = {0.5, -0.25, 0.75};
+    auto pose = Gui::MapHeadTrackingPose(sample);
+    QCOMPARE(pose.roll, 45.0);   // orientation 1
+    QCOMPARE(pose.yaw, -22.5);   // orientation 2
+    QCOMPARE(pose.pitch, 67.5);  // orientation 3
+
+    sample.orientation = {-2.0, 2.0, 8.0};
+    pose = Gui::MapHeadTrackingPose(sample);
+    QCOMPARE(pose.roll, -90.0);
+    QCOMPARE(pose.yaw, 90.0);
+    QCOMPARE(pose.pitch, 90.0);
 }
 
 void AirPodsDomainTests::HeadTrackingIntentReplaysStartAndStop()

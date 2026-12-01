@@ -24,13 +24,35 @@
 
 #include <QFrame>
 #include <QLabel>
+#include <QPushButton>
 #include <QTimer>
+#include <QToolButton>
+#include <QWidget>
 
 #include "../../Core/AirPods.h"
 #include "../HeadTrackingPresentation.h"
 #include "ActivityIndicator.h"
 
 namespace Gui {
+
+// Stylized attitude indicator. Purely a picture: the view model and the pose mapping decide what
+// is drawn, and the widget never reads the clock or the device.
+class HeadTrackingAttitudeView : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit HeadTrackingAttitudeView(QWidget *parent = nullptr);
+
+    void SetView(const HeadTrackingView &view);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    HeadTrackingView _view;
+};
 
 // Settings-page card for blueprint 2.5: the live head-tracking stream.
 //
@@ -93,8 +115,15 @@ private:
     void Publish();
     void UpdateIndicator();
     void ApplyTheme();
+    void RecenterPose();
+    void UpdateDetailsToggle();
 
     QLabel *_titleLabel = new QLabel{this};
+    HeadTrackingAttitudeView *_attitudeView = nullptr;
+    QPushButton *_recenterButton = nullptr;
+    QLabel *_poseStateLabel = nullptr;
+    QToolButton *_detailsToggle = nullptr;
+    QWidget *_detailsBody = nullptr;
     QLabel *_statusLabel = new QLabel{this};
     QLabel *_detailLabel = new QLabel{this};
     QLabel *_noteLabel = new QLabel{this};

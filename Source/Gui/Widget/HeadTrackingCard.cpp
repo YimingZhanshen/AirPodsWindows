@@ -21,6 +21,9 @@
 #include <QCoreApplication>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPolygonF>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -59,6 +62,104 @@ TimePoint Now()
 
 } // namespace
 
+HeadTrackingAttitudeView::HeadTrackingAttitudeView(QWidget *parent) : QWidget{parent}
+{
+    setMinimumSize(160, 160);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+}
+
+void HeadTrackingAttitudeView::SetView(const HeadTrackingView &view)
+{
+    if (view == _view) {
+        return;
+    }
+    _view = view;
+    update();
+}
+
+QSize HeadTrackingAttitudeView::sizeHint() const
+{
+    return {170, 170};
+}
+
+void HeadTrackingAttitudeView::paintEvent(QPaintEvent *)
+{
+    QPainter painter{this};
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    const auto accent = Theme::Manager::Instance().Colors().accent;
+    const bool live = _view.phase == HeadTrackingPhase::Streaming;
+    QColor stroke = live ? accent : palette().color(QPalette::WindowText);
+    if (!live) {
+        stroke.setAlpha(140);
+    }
+
+    const double side = std::min(width(), height());
+    const QRectF disc{
+        QPointF(width() / 2.0, height() / 2.0) - QPointF(side / 2.0 - 4.0, side / 2.0 - 4.0),
+        QSizeF(side - 8.0, side - 8.0)};
+    const double radius = disc.width() / 2.0;
+
+    QColor grid = palette().color(QPalette::WindowText);
+    grid.setAlpha(60);
+    painter.setPen(QPen{grid, 1});
+    painter.setBrush(Qt::NoBrush);
+    painter.drawEllipse(disc);
+    painter.drawEllipse(
+        QRectF{disc.center() - QPointF{radius * 0.55, radius * 0.55},
+               QSizeF{radius * 1.1, radius * 1.1}});
+    painter.drawLine(
+        QPointF{disc.center().x() - radius, disc.center().y()},
+        QPointF{disc.center().x() + radius, disc.center().y()});
+    painter.drawLine(
+        QPointF{disc.center().x(), disc.center().y() - radius},
+        QPointF{disc.center().x(), disc.center().y() + radius});
+
+    if (!_view.hasSample) {
+        return;
+    }
+
+    const auto pose = MapHeadTrackingPose(_view.sample);
+    painter.save();
+    painter.translate(disc.center());
+    // Visual proportion only: full-scale yaw/pitch moves the head within half the disc, and roll
+    // rotates it. No physical angle is implied anywhere in the UI.
+    painter.translate(
+        pose.yaw / 90.0 * radius * 0.5, -pose.pitch / 90.0 * radius * 0.5);
+    painter.rotate(pose.roll);
+
+    QPen headPen{stroke, 3};
+    headPen.setCapStyle(Qt::RoundCap);
+    painter.setPen(headPen);
+    const double halfWidth = radius * 0.34;
+    const double halfHeight = radius * 0.46;
+    painter.drawEllipse(QRectF{-halfWidth, -halfHeight, halfWidth * 2.0, halfHeight * 2.0});
+
+    QPolygonF nose;
+    nose << QPointF{0.0, -halfHeight} << QPointF{-halfWidth * 0.35, -halfHeight * 0.35}
+         << QPointF{halfWidth * 0.35, -halfHeight * 0.35};
+    painter.drawPolygon(nose);
+
+    painter.drawArc(
+        QRectF{-halfWidth * 1.35, -halfHeight * 0.3, halfWidth * 0.7, halfHeight * 0.6},
+        90 * 16, 180 * 16);
+    painter.drawArc(
+        QRectF{halfWidth * 0.65, -halfHeight * 0.3, halfWidth * 0.7, halfHeight * 0.6}, -90 * 16,
+        180 * 16);
+    painter.restore();
+
+    QColor vectorColor = stroke;
+    vectorColor.setAlpha(live ? 255 : 120);
+    const QPointF tip =
+        disc.center() +
+        QPointF{_view.sample.horizontalAcceleration, -_view.sample.verticalAcceleration} *
+            (radius * 0.7);
+    painter.setPen(QPen{vectorColor, 2});
+    painter.setBrush(vectorColor);
+    painter.drawLine(disc.center(), tip);
+    painter.drawEllipse(tip, 3.0, 3.0);
+}
+
 HeadTrackingCard::HeadTrackingCard(QWidget *parent) : QFrame{parent}
 {
     setObjectName("cardHeadTrackingData");
@@ -81,6 +182,26 @@ HeadTrackingCard::HeadTrackingCard(QWidget *parent) : QFrame{parent}
     _noteLabel->setProperty("cssClass", "cardDescription");
 
     _pulse = new Widget::ActivityIndicator{16, this};
+
+    _attitudeView = new HeadTrackingAttitudeView{this};
+    _attitudeView->setObjectName("htAttitudeView");
+
+    _recenterButton = new QPushButton{this};
+    _recenterButton->setObjectName("htRecenterButton");
+    connect(_recenterButton, &QPushButton::clicked, this, &HeadTrackingCard::RecenterPose);
+
+    _poseStateLabel = new QLabel{this};
+    _poseStateLabel->setWordWrap(true);
+    _poseStateLabel->setObjectName("htPoseStateLabel");
+    _poseStateLabel->setProperty("cssClass", "cardDescription");
+
+    _detailsToggle = new QToolButton{this};
+    _detailsToggle->setObjectName("htDetailsToggle");
+    _detailsToggle->setCheckable(true);
+    _detailsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    _detailsToggle->setArrowType(Qt::RightArrow);
+    _detailsToggle->setAutoRaise(true);
+    connect(_detailsToggle, &QToolButton::toggled, this, [this](bool) { UpdateDetailsToggle(); });
 
     auto *headerLayout = new QHBoxLayout;
     headerLayout->setSpacing(8);
@@ -135,14 +256,33 @@ HeadTrackingCard::HeadTrackingCard(QWidget *parent) : QFrame{parent}
     gridLayout->setColumnStretch(1, 0);
     gridLayout->setColumnStretch(2, 0);
 
+    _detailsBody = new QWidget{this};
+    auto *detailsLayout = new QVBoxLayout{_detailsBody};
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    detailsLayout->addLayout(gridLayout);
+    _detailsBody->setVisible(false);
+
+    auto *poseColumn = new QVBoxLayout;
+    poseColumn->setSpacing(6);
+    poseColumn->addWidget(_recenterButton, 0, Qt::AlignLeft);
+    poseColumn->addWidget(_poseStateLabel);
+    poseColumn->addStretch(1);
+
+    auto *attitudeRow = new QHBoxLayout;
+    attitudeRow->setSpacing(12);
+    attitudeRow->addWidget(_attitudeView, 0, Qt::AlignTop);
+    attitudeRow->addLayout(poseColumn, 1);
+
     auto *layout = new QVBoxLayout;
     layout->setContentsMargins(16, 12, 16, 12);
     layout->setSpacing(6);
     layout->addLayout(headerLayout);
     layout->addWidget(_statusLabel);
     layout->addWidget(_detailLabel);
-    layout->addLayout(gridLayout);
+    layout->addLayout(attitudeRow);
     layout->addWidget(_noteLabel);
+    layout->addWidget(_detailsToggle, 0, Qt::AlignLeft);
+    layout->addWidget(_detailsBody);
     setLayout(layout);
 
     _tickTimer.setInterval(1000);
@@ -308,9 +448,26 @@ std::vector<QString> HeadTrackingCard::ValueRows(const HeadTrackingView &view)
     return rows;
 }
 
+void HeadTrackingCard::RecenterPose()
+{
+    if (_model.Recenter(Now())) {
+        ApplyView(_model.Present(Now()));
+    }
+}
+
+void HeadTrackingCard::UpdateDetailsToggle()
+{
+    const bool open = _detailsToggle->isChecked();
+    _detailsBody->setVisible(open);
+    _detailsToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+    _detailsToggle->setText(open ? tr("Hide raw values") : tr("Show raw values"));
+}
+
 void HeadTrackingCard::Retranslate()
 {
     _titleLabel->setText(tr("Head tracking"));
+    _recenterButton->setText(tr("Set as neutral"));
+    UpdateDetailsToggle();
     _noteLabel->setText(
         tr("Values are the earbuds' raw sensor counts scaled to signed full range: the protocol "
            "publishes no axis names and no physical unit, so none is claimed here."));
@@ -342,6 +499,12 @@ void HeadTrackingCard::Publish()
                 : tr("%1 - last reading %2 s ago").arg(detail).arg(_view.sinceLastRecord.count());
     }
     _detailLabel->setText(detail);
+
+    _attitudeView->SetView(_view);
+    _recenterButton->setEnabled(_view.hasSample);
+    _poseStateLabel->setText(
+        _view.centered ? tr("Relative pose, not calibrated")
+                       : tr("Absolute pose, not calibrated"));
 
     const auto rows = ValueRows(_view);
     for (std::size_t index = 0; index < _valueLabels.size() && index < rows.size(); ++index) {

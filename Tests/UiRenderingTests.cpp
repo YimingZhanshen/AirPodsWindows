@@ -828,6 +828,61 @@ private Q_SLOTS:
         QCOMPARE(card.findChild<QLabel *>("htTitleLabel")->text(), englishTitle);
     }
 
+    void HeadTrackingCardRendersAttitudeAndRecenter()
+    {
+        Gui::HeadTrackingCard card;
+        card.SetReducedMotionOverride(true);
+        Gui::HeadTrackingView view;
+        view.phase = Gui::HeadTrackingPhase::Streaming;
+        view.hasSample = true;
+        view.generation = 5;
+        view.sample.orientation = {0.5, -0.25, 0.75};
+        view.sample.horizontalAcceleration = 0.25;
+        view.sample.verticalAcceleration = 0.5;
+        card.ApplyView(view);
+        card.resize(640, 520);
+        card.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&card));
+
+        auto *attitude = card.findChild<Gui::HeadTrackingAttitudeView *>("htAttitudeView");
+        QVERIFY2(attitude != nullptr, "The card must expose the attitude indicator");
+        QVERIFY(attitude->isVisible());
+        QImage image{attitude->size(), QImage::Format_ARGB32_Premultiplied};
+        image.fill(Qt::transparent);
+        QPainter painter{&image};
+        attitude->render(&painter);
+        bool painted = false;
+        for (int y = 0; y < image.height() && !painted; ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixelColor(x, y).alpha() > 0) {
+                    painted = true;
+                    break;
+                }
+            }
+        }
+        QVERIFY2(painted, "The attitude view must draw something");
+
+        auto *recenter = card.findChild<QPushButton *>("htRecenterButton");
+        QVERIFY(recenter != nullptr);
+        QVERIFY(recenter->isEnabled());
+        recenter->click();
+        QVERIFY(card.View().centered);
+        for (double value : card.View().sample.orientation) {
+            QCOMPARE(value, 0.0);
+        }
+        QCOMPARE(
+            card.findChild<QLabel *>("htPoseStateLabel")->text(),
+            QStringLiteral("Relative pose, not calibrated"));
+
+        // The raw rows stay selectable behind the details fold, closed by default.
+        auto *details = card.findChild<QToolButton *>("htDetailsToggle");
+        QVERIFY(details != nullptr);
+        QVERIFY(!details->isChecked());
+        QVERIFY(!card.findChild<QLabel *>("htv1")->isVisible());
+        details->click();
+        QVERIFY(card.findChild<QLabel *>("htv1")->isVisible());
+    }
+
     void ConnectionSuccessOpensBatteryWindowAndDismissesNotification()
     {
         Core::QuickConnect::Controller quickConnect{

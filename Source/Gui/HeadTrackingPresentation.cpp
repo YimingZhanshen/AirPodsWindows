@@ -18,6 +18,8 @@
 
 #include "HeadTrackingPresentation.h"
 
+#include <algorithm>
+
 #include "../Core/HeadTrackingMessage.h"
 
 namespace Gui {
@@ -53,10 +55,22 @@ HeadTrackingSample NormalizeHeadTrackingSample(const HeadTrackingCounts &counts)
     return sample;
 }
 
+HeadTrackingPose MapHeadTrackingPose(const HeadTrackingSample &sample) noexcept
+{
+    const auto degrees = [](double normalized) {
+        return std::clamp(normalized, -1.0, 1.0) * 90.0;
+    };
+    return HeadTrackingPose{
+        degrees(sample.orientation[1]), degrees(sample.orientation[2]),
+        degrees(sample.orientation[0])};
+}
+
 void HeadTrackingViewModel::ResetReadout()
 {
     _sample = {};
+    _orientationOffset = {{0.0, 0.0, 0.0}};
     _hasSample = false;
+    _centered = false;
     _acceptedRecords = 0;
     _publishedUpdates = 0;
     _lastRecord.reset();
@@ -141,6 +155,17 @@ std::optional<HeadTrackingView> HeadTrackingViewModel::OnPacket(
     return OnCounts(*counts, generation, record, now);
 }
 
+bool HeadTrackingViewModel::Recenter(TimePoint now)
+{
+    (void)now;
+    if (!_hasSample) {
+        return false;
+    }
+    _orientationOffset = _sample.orientation;
+    _centered = true;
+    return true;
+}
+
 std::optional<HeadTrackingView> HeadTrackingViewModel::Tick(TimePoint now)
 {
     const auto phase = Phase(now);
@@ -174,7 +199,14 @@ HeadTrackingView HeadTrackingViewModel::Present(TimePoint now) const
     HeadTrackingView view;
     view.phase = Phase(now);
     view.sample = _sample;
+    if (_centered) {
+        for (std::size_t index = 0; index < view.sample.orientation.size(); ++index) {
+            view.sample.orientation[index] = std::clamp(
+                view.sample.orientation[index] - _orientationOffset[index], -1.0, 1.0);
+        }
+    }
     view.hasSample = _hasSample;
+    view.centered = _centered;
     view.generation = _generation;
     view.acceptedRecords = _acceptedRecords;
     view.publishedUpdates = _publishedUpdates;

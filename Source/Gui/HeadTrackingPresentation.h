@@ -88,6 +88,18 @@ struct HeadTrackingSample {
 
 HeadTrackingSample NormalizeHeadTrackingSample(const HeadTrackingCounts &counts) noexcept;
 
+// Visual-only mapping from the normalized channels to drawing angles. The protocol documents no
+// physical scale, so these degrees exist to rotate a picture, not to claim a measured angle.
+struct HeadTrackingPose {
+    double yaw{0.0};   // orientation 2
+    double pitch{0.0}; // orientation 3
+    double roll{0.0};  // orientation 1
+
+    bool operator==(const HeadTrackingPose &) const = default;
+};
+
+HeadTrackingPose MapHeadTrackingPose(const HeadTrackingSample &sample) noexcept;
+
 enum class HeadTrackingPhase : std::uint8_t {
     Off,       // the user switched head tracking off
     Armed,     // on and the transport is up, no record of this generation yet
@@ -102,6 +114,8 @@ struct HeadTrackingView {
     // The newest accepted record; only meaningful once `hasSample` is set.
     HeadTrackingSample sample;
     bool hasSample{false};
+    // Orientation was rebased by `Recenter`; the picture shows relative, not absolute, pose.
+    bool centered{false};
     // Transport generation the readout belongs to (blueprint 0.4 generations from P2).
     std::uint64_t generation{0};
     // Diagnostics, both reset with the readout: accepted records versus published updates.
@@ -155,6 +169,11 @@ public:
     std::optional<HeadTrackingView>
     OnPacket(std::span<const std::uint8_t> packet, std::uint64_t generation, TimePoint now);
 
+    // Treats the newest sample as the zero pose for the rest of the session. Offsets live only in
+    // memory and die with the readout (disable or a new transport generation). A no-op before the
+    // first record; returns whether a recenter took effect.
+    bool Recenter(TimePoint now);
+
     // Re-evaluates time-driven state (Streaming -> Stale). Returns a view only when the phase
     // changed, so a card can call it on a one-second timer without repainting.
     std::optional<HeadTrackingView> Tick(TimePoint now);
@@ -177,7 +196,9 @@ private:
     bool _linkUp{false};
     std::uint64_t _generation{0};
     HeadTrackingSample _sample;
+    std::array<double, 3> _orientationOffset{{0.0, 0.0, 0.0}};
     bool _hasSample{false};
+    bool _centered{false};
     std::uint32_t _acceptedRecords{0};
     std::uint32_t _publishedUpdates{0};
     std::optional<TimePoint> _lastRecord;
