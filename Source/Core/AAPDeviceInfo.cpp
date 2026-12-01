@@ -21,8 +21,12 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdio>
+#include <string>
 #include <string_view>
 #include <utility>
+
+#include "../Logger.h"
 
 namespace Core::AAP {
 
@@ -125,6 +129,32 @@ size_t IndexOfNul(std::span<const uint8_t> data)
     return std::string_view::npos;
 }
 
+// TEMPORARY PROBE (feat/102-probe, never merged): shape only, never field text.
+void LogDeviceInfoProbe(std::span<const uint8_t> packet)
+{
+    char hex[4];
+    std::string head;
+    for (size_t i = 0; i < std::min<size_t>(packet.size(), 11); ++i) {
+        std::snprintf(hex, sizeof(hex), "%02X", packet[i]);
+        head += hex;
+    }
+
+    std::string segments;
+    size_t pos = kFieldsOffset;
+    for (size_t i = 0; i < kFieldCount && pos <= packet.size(); ++i) {
+        const auto rest = packet.subspan(pos);
+        const size_t separator = IndexOfNul(rest);
+        if (separator == std::string_view::npos) {
+            segments += "[" + std::to_string(pos) + ":truncated]";
+            break;
+        }
+        segments += "[" + std::to_string(pos) + ":" + std::to_string(separator) + ":" +
+                    (IsDisplayableUtf8(rest.subspan(0, separator)) ? "utf8" : "bad") + "]";
+        pos += separator + 1;
+    }
+    LOG(Warn, "AAP probe 0x001D: size={} head={} segments={}", packet.size(), head, segments);
+}
+
 } // namespace
 
 std::optional<AAPDeviceInfo> ParseDeviceInfo(std::span<const uint8_t> packet)
@@ -143,6 +173,7 @@ std::optional<AAPDeviceInfo> ParseDeviceInfo(std::span<const uint8_t> packet)
     // in Docs/AAP-Protocol-Spec.md §3; string offsets are meaningless without it.
     constexpr std::array<uint8_t, 5> kPreamble{0x02, 0xD5, 0x00, 0x04, 0x00};
     if (!std::equal(kPreamble.begin(), kPreamble.end(), packet.begin() + 6)) {
+        LogDeviceInfoProbe(packet);
         return std::nullopt;
     }
 
@@ -154,11 +185,13 @@ std::optional<AAPDeviceInfo> ParseDeviceInfo(std::span<const uint8_t> packet)
         // All eleven fields must be delimited. In particular, a record ending
         // inside the eleventh value is truncated, not a valid metadata record.
         if (separator == std::string_view::npos) {
+            LogDeviceInfoProbe(packet);
             return std::nullopt;
         }
         const size_t length = separator;
         const auto segment = rest.subspan(0, length);
         if (!IsDisplayableUtf8(segment)) {
+            LogDeviceInfoProbe(packet);
             return std::nullopt;
         }
         fields[i].assign(reinterpret_cast<const char *>(segment.data()), segment.size());
