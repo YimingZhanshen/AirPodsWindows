@@ -580,6 +580,13 @@ void ApdApplication::OnAudioAutoConnectEnabledChanged(bool enable)
     _playbackMonitor->SetEnabled(enable);
 }
 
+void ApdApplication::OnCheckForUpdatesChanged(bool enable)
+{
+    if (_mainWindow != nullptr) {
+        _mainWindow->SetUpdateChecksEnabled(enable);
+    }
+}
+
 void ApdApplication::OnTrayQuickConnectDeviceChanged(const QString &deviceId)
 {
     _quickConnect->SetDeviceId(deviceId);

@@ -135,6 +135,7 @@ private:
     void OnTrayQuickConnectDeviceChanged(const QString &deviceId) override;
     void OnTaskbarBatteryChanged(Core::Settings::TaskbarStatusBehavior behavior) override;
     void OnStemActionsChanged(const Core::AAP::StemActionTable &actions) override;
+    void OnCheckForUpdatesChanged(bool enable) override;
 
     void ExecuteStemAction(int action, qulonglong address, qulonglong generation);
 };

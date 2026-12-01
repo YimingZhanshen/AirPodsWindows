@@ -136,6 +136,11 @@ public:
         stemActions = actions;
         ++stemActionChanges;
     }
+    void OnCheckForUpdatesChanged(bool enable) override
+    {
+        checkForUpdates = enable;
+        ++checkForUpdatesChanges;
+    }
 
     bool automaticEarDetection{false};
     EarDetectSensitivity earDetectSensitivity{EarDetectSensitivity::Normal};
@@ -161,6 +166,8 @@ public:
     int quickConnectDeviceChanges{0};
     Core::AAP::StemActionTable stemActions{};
     int stemActionChanges{0};
+    bool checkForUpdates{true};
+    int checkForUpdatesChanges{0};
 };
 
 class FailingSyncRepository final : public Core::Settings::Repository
@@ -415,6 +422,7 @@ private Q_SLOTS:
     void KeepsPpeCapIndependentFromLegacyAdaptiveTransparency();
     void SettingsFieldsPreserveBaselineOrderAndAppendNewKeys();
     void PersistsPpeCapLevelRoundTrip();
+    void PersistsCheckForUpdatesRoundTripAndNotifiesObserver();
     void PersistsAdaptiveNoiseLevelDefaultAndReloads();
     void ClampsAndGatesAdaptiveNoiseLevelPolicy();
     void RejectsNullSettingsRepository();
@@ -3298,6 +3306,34 @@ void AirPodsDomainTests::SettingsFieldsPreserveBaselineOrderAndAppendNewKeys()
     QCOMPARE(nameAt(baseline.size()), QString{"audio_auto_connect_enabled"});
     QCOMPARE(nameAt(baseline.size() + 1), QString{"popup_on_lid_open"});
     QCOMPARE(nameAt(baseline.size() + 2), QString{"ppe_cap_level"});
+}
+
+void AirPodsDomainTests::PersistsCheckForUpdatesRoundTripAndNotifiesObserver()
+{
+    auto repository = std::make_unique<Core::Settings::MemoryRepository>();
+    repository->Write("abi_version", Core::Settings::kFieldsAbiVersion);
+    auto *memory = repository.get();
+    Core::Settings::SetRepository(std::move(repository));
+
+    // An old store has no such key, so the appended default must be on.
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QVERIFY(Core::Settings::GetCurrent().check_for_updates);
+
+    RecordingSettingsObserver observer;
+    Core::Settings::SetApplyObserver(&observer);
+    {
+        auto access = Core::Settings::ModifiableAccess();
+        access->check_for_updates = false;
+    } // destructor persists and applies the changed field only
+    Core::Settings::SetApplyObserver(nullptr);
+    QVERIFY(!observer.checkForUpdates);
+    QCOMPARE(observer.checkForUpdatesChanges, 1);
+    QVERIFY(!memory->Read("check_for_updates").toBool());
+
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QVERIFY(!Core::Settings::GetCurrent().check_for_updates);
+
+    Core::Settings::SetRepository(Core::Settings::CreatePersistentRepository());
 }
 
 void AirPodsDomainTests::PersistsPpeCapLevelRoundTrip()

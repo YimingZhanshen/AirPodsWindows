@@ -238,6 +238,14 @@ void OnApply_audio_auto_connect_enabled(const Fields &newFields)
     });
 }
 
+void OnApply_check_for_updates(const Fields &newFields)
+{
+    LOG(Info, "OnApply_check_for_updates: {}", newFields.check_for_updates);
+    Impl::NotifyApplyObserver([&](ApplyObserver &observer) {
+        observer.OnCheckForUpdatesChanged(newFields.check_for_updates);
+    });
+}
+
 void OnApply_tray_quick_connect_device_id(const Fields &newFields)
 {
     LOG(Info, "OnApply_tray_quick_connect_device_id: {}",

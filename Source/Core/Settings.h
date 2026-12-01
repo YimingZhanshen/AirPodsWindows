@@ -75,6 +75,8 @@ public:
     // configuration can never reach the gesture handler. Defaulted: existing observers stay
     // source-compatible, the presentation layer opts in.
     virtual void OnStemActionsChanged(const Core::AAP::StemActionTable &) {}
+    // Defaulted like the other appended settings; the application owns the update checker.
+    virtual void OnCheckForUpdatesChanged(bool) {}
 };
 
 void SetApplyObserver(ApplyObserver *observer);
@@ -177,7 +179,10 @@ void SetRepository(std::unique_ptr<Repository> repository);
         Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Action for a long press of the right stem.")}) \
     callback(EarDetectSensitivity, ear_detect_sensitivity, {EarDetectSensitivity::Normal},           \
         Impl::OnApply(&OnApply_ear_detect_sensitivity),                                           \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Ear detection debounce: Low 600 ms, Normal 300 ms, High 150 ms. Higher sensitivity reacts sooner.")})
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Ear detection debounce: Low 600 ms, Normal 300 ms, High 150 ms. Higher sensitivity reacts sooner.")}) \
+    callback(bool, check_for_updates, {true},                                                      \
+        Impl::OnApply(&OnApply_check_for_updates),                                                 \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.")})
 // clang-format on
 
 // `head_tracking` predates D5 and remains the single persisted switch. D5 deliberately reuses
@@ -356,6 +361,7 @@ void OnApply_battery_on_taskbar(const Fields &newFields);
 void OnApply_ppe_cap_level(const Fields &newFields);
 void OnApply_adaptive_noise_level(const Fields &newFields);
 void OnApply_head_tracking(const Fields &newFields);
+void OnApply_check_for_updates(const Fields &newFields);
 
 // Stem gestures. One apply callback covers all eight fields: the table is only meaningful as a
 // whole, and the change-detection in ModifiableSafeAccessor fires it for any single edit.

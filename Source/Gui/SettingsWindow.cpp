@@ -192,6 +192,7 @@ SettingsWindow::SettingsWindow(
              std::pair{_ui.lbLoudSoundReduction, _ui.cbLoudSoundReduction},
              std::pair{_ui.lbHeadTracking, _ui.cbHeadTracking},
              std::pair{_ui.lbLidPopup, _ui.cbLidPopup},
+             std::pair{_ui.lbCheckForUpdates, _ui.cbCheckForUpdates},
              std::pair{_ui.lbTrayQuickConnect, _ui.cbTrayQuickConnectEnabled},
              std::pair{_ui.lbAudioAutoConnect, _ui.cbAudioAutoConnectEnabled},
          })
@@ -321,6 +322,12 @@ SettingsWindow::SettingsWindow(
     connect(_ui.cbLidPopup, &QCheckBox::toggled, this, [this](bool checked) {
         if (_trigger) {
             On_cbLidPopup_toggled(checked);
+        }
+    });
+
+    connect(_ui.cbCheckForUpdates, &QCheckBox::toggled, this, [this](bool checked) {
+        if (_trigger) {
+            ModifiableAccess()->check_for_updates = checked;
         }
     });
 
@@ -588,6 +595,7 @@ void SettingsWindow::UpdateDescriptions()
     _ui.lbDescAutoEarDetection->setText(constMetaFields.automatic_ear_detection.Description());
     _ui.lbDescEarDetectSensitivity->setText(constMetaFields.ear_detect_sensitivity.Description());
     _ui.lbDescLidPopup->setText(constMetaFields.popup_on_lid_open.Description());
+    _ui.lbDescCheckForUpdates->setText(constMetaFields.check_for_updates.Description());
     _ui.lbDescTrayQuickConnect->setText(constMetaFields.tray_quick_connect_enabled.Description());
     _ui.lbDescAudioAutoConnect->setText(constMetaFields.audio_auto_connect_enabled.Description());
 
@@ -1000,6 +1008,7 @@ void SettingsWindow::Update(const Fields &fields, bool trigger)
     _ui.cbEarDetectSensitivity->setCurrentIndex(static_cast<int>(fields.ear_detect_sensitivity));
     _ui.cbEarDetectSensitivity->setEnabled(fields.automatic_ear_detection);
     _ui.cbLidPopup->setChecked(fields.popup_on_lid_open);
+    _ui.cbCheckForUpdates->setChecked(fields.check_for_updates);
 
     _ui.cbConversationalAwareness->setChecked(fields.conversational_awareness);
 

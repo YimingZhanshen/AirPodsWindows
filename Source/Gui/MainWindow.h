@@ -55,6 +55,7 @@ public:
     ~MainWindow();
 
     void StartUpdateChecks();
+    void SetUpdateChecksEnabled(bool enable);
     void Show();
     void ShowWithoutActivating();
 
