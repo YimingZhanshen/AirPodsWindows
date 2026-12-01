@@ -53,6 +53,9 @@ public:
         std::function<Core::AirPods::Manager &()> getAirPodsManager = {},
         QWidget *parent = nullptr);
     void SetLowAudioLatencyChecked(bool checked);
+    // Shared by the driver card and the tray action; the report never leaves the machine
+    // unless the user picks a destination.
+    void ExportDiagnostics();
 
     // Installs the application's AirPods manager into the driver status card.
     // MUST run after the manager is created: the tray icon builds this window

@@ -167,7 +167,7 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
 
 void MainWindow::StartUpdateChecks()
 {
-    if (Core::Settings::GetCurrent().check_for_updates) {
+    if (Core::Settings::GetCurrent().auto_update_check) {
         _updateChecker.Start();
     }
 }

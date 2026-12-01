@@ -26,6 +26,7 @@
 #include <Config.h>
 #include "AAPTestSupport.h"
 #include "Source/Core/AirPods.h"
+#include "Source/Core/BatteryAlert.h"
 #include "Source/Core/BatteryFusion.h"
 #include "Source/Core/AdaptiveNoiseLevel.h"
 #include "Source/Core/AAP.h"
@@ -136,10 +137,10 @@ public:
         stemActions = actions;
         ++stemActionChanges;
     }
-    void OnCheckForUpdatesChanged(bool enable) override
+    void OnAutoUpdateCheckChanged(bool enable) override
     {
-        checkForUpdates = enable;
-        ++checkForUpdatesChanges;
+        autoUpdateCheck = enable;
+        ++autoUpdateCheckChanges;
     }
 
     bool automaticEarDetection{false};
@@ -166,8 +167,8 @@ public:
     int quickConnectDeviceChanges{0};
     Core::AAP::StemActionTable stemActions{};
     int stemActionChanges{0};
-    bool checkForUpdates{true};
-    int checkForUpdatesChanges{0};
+    bool autoUpdateCheck{true};
+    int autoUpdateCheckChanges{0};
 };
 
 class FailingSyncRepository final : public Core::Settings::Repository
@@ -422,7 +423,9 @@ private Q_SLOTS:
     void KeepsPpeCapIndependentFromLegacyAdaptiveTransparency();
     void SettingsFieldsPreserveBaselineOrderAndAppendNewKeys();
     void PersistsPpeCapLevelRoundTrip();
-    void PersistsCheckForUpdatesRoundTripAndNotifiesObserver();
+    void PersistsAutoUpdateCheckRoundTripAndNotifiesObserver();
+    void LowBatterySettingsDefaultOnAndClampThreshold();
+    void LowBatteryMonitorAlertsOnceAndRearms();
     void PersistsAdaptiveNoiseLevelDefaultAndReloads();
     void ClampsAndGatesAdaptiveNoiseLevelPolicy();
     void RejectsNullSettingsRepository();
@@ -1299,8 +1302,8 @@ void AirPodsDomainTests::NoiseCycleFollowsDeviceListeningModeMask()
         manager._aapMgr.DesiredCommand(AAPCommandKind::SetNoiseControl),
         std::optional<uint32_t>{static_cast<uint32_t>(NoiseControlMode::NoiseCancellation)});
 
-    // The second press continues from the pending desired mode and skips Transparency.
-    QVERIFY(manager.ToggleNoiseControl(request));
+    // The tray cycle continues from the pending desired mode and skips Transparency.
+    QVERIFY(manager.CycleNoiseControl());
     QCOMPARE(
         manager._aapMgr.DesiredCommand(AAPCommandKind::SetNoiseControl),
         std::optional<uint32_t>{static_cast<uint32_t>(NoiseControlMode::Adaptive)});
@@ -3308,7 +3311,7 @@ void AirPodsDomainTests::SettingsFieldsPreserveBaselineOrderAndAppendNewKeys()
     QCOMPARE(nameAt(baseline.size() + 2), QString{"ppe_cap_level"});
 }
 
-void AirPodsDomainTests::PersistsCheckForUpdatesRoundTripAndNotifiesObserver()
+void AirPodsDomainTests::PersistsAutoUpdateCheckRoundTripAndNotifiesObserver()
 {
     auto repository = std::make_unique<Core::Settings::MemoryRepository>();
     repository->Write("abi_version", Core::Settings::kFieldsAbiVersion);
@@ -3317,23 +3320,65 @@ void AirPodsDomainTests::PersistsCheckForUpdatesRoundTripAndNotifiesObserver()
 
     // An old store has no such key, so the appended default must be on.
     QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
-    QVERIFY(Core::Settings::GetCurrent().check_for_updates);
+    QVERIFY(Core::Settings::GetCurrent().auto_update_check);
 
     RecordingSettingsObserver observer;
     Core::Settings::SetApplyObserver(&observer);
     {
         auto access = Core::Settings::ModifiableAccess();
-        access->check_for_updates = false;
+        access->auto_update_check = false;
     } // destructor persists and applies the changed field only
     Core::Settings::SetApplyObserver(nullptr);
-    QVERIFY(!observer.checkForUpdates);
-    QCOMPARE(observer.checkForUpdatesChanges, 1);
-    QVERIFY(!memory->Read("check_for_updates").toBool());
+    QVERIFY(!observer.autoUpdateCheck);
+    QCOMPARE(observer.autoUpdateCheckChanges, 1);
+    QVERIFY(!memory->Read("auto_update_check").toBool());
 
     QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
-    QVERIFY(!Core::Settings::GetCurrent().check_for_updates);
+    QVERIFY(!Core::Settings::GetCurrent().auto_update_check);
 
     Core::Settings::SetRepository(Core::Settings::CreatePersistentRepository());
+}
+
+void AirPodsDomainTests::LowBatterySettingsDefaultOnAndClampThreshold()
+{
+    auto repository = std::make_unique<Core::Settings::MemoryRepository>();
+    repository->Write("abi_version", Core::Settings::kFieldsAbiVersion);
+    auto *memory = repository.get();
+    Core::Settings::SetRepository(std::move(repository));
+
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QVERIFY(Core::Settings::GetCurrent().low_battery_notification);
+    QCOMPARE(Core::Settings::GetCurrent().low_battery_threshold, uint8_t{20});
+    QCOMPARE(Core::Settings::kFieldsAbiVersion, uint32_t{1});
+
+    // A hand-edited store outside the UI range converges to the nearest bound.
+    memory->Write("low_battery_threshold", 0);
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QCOMPARE(Core::Settings::GetCurrent().low_battery_threshold, uint8_t{5});
+    memory->Write("low_battery_threshold", 90);
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QCOMPARE(Core::Settings::GetCurrent().low_battery_threshold, uint8_t{50});
+
+    Core::Settings::SetRepository(Core::Settings::CreatePersistentRepository());
+}
+
+void AirPodsDomainTests::LowBatteryMonitorAlertsOnceAndRearms()
+{
+    Core::BatteryAlert::Monitor monitor;
+    using Levels = Core::BatteryAlert::Monitor::Levels;
+
+    QVERIFY(!monitor.Update(Levels{30, 40, std::nullopt}, 20).has_value());
+    QCOMPARE(monitor.Update(Levels{18, 40, std::nullopt}, 20), std::optional<uint8_t>(18));
+    // Still below the threshold: no repeated alert.
+    QVERIFY(!monitor.Update(Levels{17, 40, std::nullopt}, 20).has_value());
+    // Inside the +5 hysteresis band: still not re-armed.
+    QVERIFY(!monitor.Update(Levels{24, 40, std::nullopt}, 20).has_value());
+    // Clearly recovered; the next drop alerts again.
+    QVERIFY(!monitor.Update(Levels{27, 40, std::nullopt}, 20).has_value());
+    QCOMPARE(monitor.Update(Levels{12, 40, std::nullopt}, 20), std::optional<uint8_t>(12));
+
+    // Absent levels neither alert nor count as recovery.
+    QVERIFY(!monitor.Update(Levels{std::nullopt, std::nullopt, std::nullopt}, 20).has_value());
 }
 
 void AirPodsDomainTests::PersistsPpeCapLevelRoundTrip()

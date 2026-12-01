@@ -69,7 +69,6 @@
 * 🔊 Personalized volume - adjusts volume from your environment and listening habits.
 * 👂 Ear detection status - real-time left/right wearing status.
 * 🔇 Loud sound reduction - protects your hearing by lowering loud sounds.
-* 📊 Hearing protection cap - limits how loud surrounding sounds get, for hearing protection (0-100).
 * 🎚️ Adaptive noise strength - tunes how much Adaptive mode filters ambient noise (0-100), available only while the device reports Adaptive mode.
 
 ## 💻 System requirements
@@ -92,7 +91,7 @@ AirPods 5 including the Wireless Charging Case variant.
 
 Settings are stored in the current user's registry at
 `HKCU\Software\AirPodsWindows\AirPodsWindows`. Logs are written to
-`%APPDATA%\AirPodsWindows\` and may contain masked device addresses. Uninstalling with the
+`%APPDATA%\AirPodsWindows\` and may contain masked device addresses. The only automatic network request is the hourly update check against GitHub; turn it off in Settings if you do not want it. Uninstalling with the
 installer removes the logs and the auto-start entry, but keeps settings so reinstalling restores
 them. To remove settings too, delete that registry key.
 

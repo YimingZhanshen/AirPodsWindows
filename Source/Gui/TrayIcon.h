@@ -27,6 +27,7 @@
 
 #include "../Core/AirPods.h"
 #include "../Core/AAP.h"
+#include "../Core/BatteryAlert.h"
 #include "../Core/QuickConnect.h"
 #include "../Core/Update.h"
 #include "Base.h"
@@ -86,6 +87,7 @@ private:
     bool _linkBusyDisconnecting{};
 
     // Noise Control Menu
+    QAction *_actionNoiseCycle = new QAction{tr("Cycle Noise Control"), this};
     QMenu *_noiseControlMenu = new QMenu{tr("Noise Control"), this};
     QActionGroup *_noiseControlGroup = new QActionGroup{this};
     QAction *_actionNoiseOff = new QAction{tr("Off"), this};
@@ -93,11 +95,14 @@ private:
     QAction *_actionTransparency = new QAction{tr("Transparency"), this};
     QAction *_actionAdaptive = new QAction{tr("Adaptive"), this};
     QAction *_actionLowAudioLatency = new QAction{tr("Low audio latency (may cause hiss)"), this};
+    QAction *_actionBluetoothSettings = new QAction{tr("Bluetooth settings"), this};
+    QAction *_actionExportDiagnostics = new QAction{tr("Export diagnostics"), this};
     QAction *_actionSettings = new QAction{tr("Settings"), this};
     QAction *_actionAbout = new QAction{tr("About"), this};
     QAction *_actionQuit = new QAction{tr("Quit"), this};
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
+    Core::BatteryAlert::Monitor _lowBatteryMonitor;
     Status _status{Status::Unavailable};
     std::optional<Core::AirPods::State> _airPodsState;
     std::optional<QString> _displayName;
@@ -114,6 +119,7 @@ private:
     void Repaint();
     void SetupNoiseControlMenu();
     void UpdateNoiseControlMenuState();
+    void UpdateLowBatteryNotification(const Core::AirPods::State &state);
     void ExecuteTrayActivation(TrayActivationAction action);
 
     static std::optional<QImage>
@@ -131,6 +137,9 @@ private:
     void UpdateLinkAction();
     void OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior value);
     void OnNoiseControlModeSelected(Core::AAP::NoiseControlMode mode);
+    void OnNoiseControlCycleTriggered();
+    void OnOpenBluetoothSettings();
+    void OnExportDiagnostics();
     void OnLowAudioLatencyChanged(bool enabled);
 
 protected:

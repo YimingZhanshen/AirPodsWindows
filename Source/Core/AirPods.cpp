@@ -1601,7 +1601,20 @@ bool Manager::ToggleNoiseControl(const AAP::StemActionRequest &request)
     if (!IsCurrentStemActionRequest(request)) {
         return false;
     }
+    return AdvanceNoiseControlLocked({request.address, request.generation});
+}
 
+bool Manager::CycleNoiseControl()
+{
+    std::lock_guard lock{_mutex};
+    if (!_aapMgr.IsConnected()) {
+        return false;
+    }
+    return AdvanceNoiseControlLocked(_aapMgr.GetLastAttempt());
+}
+
+bool Manager::AdvanceNoiseControlLocked(AAP::AAPAttempt attempt)
+{
     auto current = static_cast<AAP::NoiseControlMode>(_currentNoiseControlMode.load());
     if (const auto desired = _aapMgr.DesiredCommand(AAP::AAPCommandKind::SetNoiseControl);
         desired.has_value() && *desired >= 0x01 && *desired <= 0x04)
@@ -1616,10 +1629,7 @@ bool Manager::ToggleNoiseControl(const AAP::StemActionRequest &request)
     {
         next = AAP::NextNoiseControlMode(current, *mask);
     }
-    if (!_aapMgr.SetNoiseControlMode(next, {request.address, request.generation})) {
-        return false;
-    }
-    return true;
+    return _aapMgr.SetNoiseControlMode(next, attempt);
 }
 
 bool Manager::IsHeadTrackingEnabled() const

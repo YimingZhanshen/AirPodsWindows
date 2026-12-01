@@ -424,6 +424,8 @@ public:
     void RefreshAAPCommand(AAP::AAPCommandKind kind);
     // Owner-thread guard for queued stem work. Address and generation must both still be current.
     bool IsCurrentStemActionRequest(const AAP::StemActionRequest &request) const;
+    // Shared by the stem long press and the tray cycle; caller holds `_mutex`.
+    bool AdvanceNoiseControlLocked(AAP::AAPAttempt attempt);
 
     // AAP link introspection (blueprint 1.1/1.3)
     bool IsAAPConnectedViaMagicAAP() const;
@@ -451,6 +453,8 @@ public:
     void SetStemActions(const AAP::StemActionTable &actions);
     AAP::StemActionTable GetStemActions() const;
     bool ToggleNoiseControl(const AAP::StemActionRequest &request);
+    // Tray equivalent of the stem long press: advance to the next mode the device enables.
+    bool CycleNoiseControl();
 
     // Explicit link control (blueprint 2.8, tray connect/disconnect).
     //

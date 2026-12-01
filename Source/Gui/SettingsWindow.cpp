@@ -193,6 +193,7 @@ SettingsWindow::SettingsWindow(
              std::pair{_ui.lbHeadTracking, _ui.cbHeadTracking},
              std::pair{_ui.lbLidPopup, _ui.cbLidPopup},
              std::pair{_ui.lbCheckForUpdates, _ui.cbCheckForUpdates},
+             std::pair{_ui.lbLowBatteryNotification, _ui.cbLowBatteryNotification},
              std::pair{_ui.lbTrayQuickConnect, _ui.cbTrayQuickConnectEnabled},
              std::pair{_ui.lbAudioAutoConnect, _ui.cbAudioAutoConnectEnabled},
          })
@@ -327,7 +328,24 @@ SettingsWindow::SettingsWindow(
 
     connect(_ui.cbCheckForUpdates, &QCheckBox::toggled, this, [this](bool checked) {
         if (_trigger) {
-            ModifiableAccess()->check_for_updates = checked;
+            ModifiableAccess()->auto_update_check = checked;
+        }
+    });
+
+    connect(_ui.cbLowBatteryNotification, &QCheckBox::toggled, this, [this](bool checked) {
+        _ui.hsLowBatteryThreshold->setEnabled(checked);
+        _ui.lblLowBatteryThresholdValue->setEnabled(checked);
+        if (_trigger) {
+            ModifiableAccess()->low_battery_notification = checked;
+        }
+    });
+
+    connect(_ui.hsLowBatteryThreshold, &QSlider::valueChanged, this, [this](int value) {
+        const auto threshold =
+            Core::Settings::NormalizeLowBatteryThreshold(static_cast<uint8_t>(value));
+        _ui.lblLowBatteryThresholdValue->setText(QStringLiteral("%1%").arg(threshold));
+        if (_trigger) {
+            ModifiableAccess()->low_battery_threshold = threshold;
         }
     });
 
@@ -595,7 +613,10 @@ void SettingsWindow::UpdateDescriptions()
     _ui.lbDescAutoEarDetection->setText(constMetaFields.automatic_ear_detection.Description());
     _ui.lbDescEarDetectSensitivity->setText(constMetaFields.ear_detect_sensitivity.Description());
     _ui.lbDescLidPopup->setText(constMetaFields.popup_on_lid_open.Description());
-    _ui.lbDescCheckForUpdates->setText(constMetaFields.check_for_updates.Description());
+    _ui.lbDescCheckForUpdates->setText(constMetaFields.auto_update_check.Description());
+    _ui.lbDescLowBatteryNotification->setText(
+        constMetaFields.low_battery_notification.Description());
+    _ui.lbDescLowBatteryThreshold->setText(constMetaFields.low_battery_threshold.Description());
     _ui.lbDescTrayQuickConnect->setText(constMetaFields.tray_quick_connect_enabled.Description());
     _ui.lbDescAudioAutoConnect->setText(constMetaFields.audio_auto_connect_enabled.Description());
 
@@ -640,39 +661,44 @@ void SettingsWindow::SetupDriverStatusCard()
     // built from the recorder's redacted entries and written wherever the user
     // picks — it never leaves the machine by itself (data sovereignty).
     connect(_driverStatusCard, &DriverStatusCard::ExportDiagnosticsRequested, this, [this] {
-        const auto defaultName = QString{"AirPodsWindows-diagnostics-%1.txt"}.arg(
-            QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"));
-        const auto path = QFileDialog::getSaveFileName(
-            this, tr("Export diagnostics"), defaultName, tr("Text files (*.txt)"));
-        if (path.isEmpty()) {
-            return;
-        }
-
-        QFile file{path};
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            QMessageBox::warning(
-                this, tr("Export diagnostics"), tr("Could not write the diagnostics file."));
-            return;
-        }
-
-        const auto aapConnected = _getAirPodsManager && _getAirPodsManager().IsAAPConnected();
-        const auto viaDriver =
-            _getAirPodsManager && _getAirPodsManager().IsAAPConnectedViaMagicAAP();
-        // The header is forensic input for tools that key on English words, so unlike the labels
-        // elsewhere in this window its values stay untranslated.
-        const auto header =
-            QString{"AirPodsWindows %1\nOS: %2\ndriver: %3\naap connected: %4 (via driver: %5)"}
-                .arg(
-                    QStringLiteral(CONFIG_VERSION_STRING), QSysInfo::prettyProductName(),
-                    Core::AAP::Manager::IsMagicAAPDriverAvailable()
-                        ? QStringLiteral("installed")
-                        : QStringLiteral("not installed"),
-                    aapConnected ? QStringLiteral("yes") : QStringLiteral("no"),
-                    viaDriver ? QStringLiteral("yes") : QStringLiteral("no"))
-                .toStdString();
-        const auto report = Core::Diagnostics::Recorder::Instance().BuildReport(header);
-        file.write(report.data(), static_cast<qint64>(report.size()));
+        ExportDiagnostics();
     });
+}
+
+void SettingsWindow::ExportDiagnostics()
+{
+    const auto defaultName = QString{"AirPodsWindows-diagnostics-%1.txt"}.arg(
+        QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"));
+    const auto path = QFileDialog::getSaveFileName(
+        this, tr("Export diagnostics"), defaultName, tr("Text files (*.txt)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QFile file{path};
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMessageBox::warning(
+            this, tr("Export diagnostics"), tr("Could not write the diagnostics file."));
+        return;
+    }
+
+    const auto aapConnected = _getAirPodsManager && _getAirPodsManager().IsAAPConnected();
+    const auto viaDriver =
+        _getAirPodsManager && _getAirPodsManager().IsAAPConnectedViaMagicAAP();
+    // The header is forensic input for tools that key on English words, so unlike the labels
+    // elsewhere in this window its values stay untranslated.
+    const auto header =
+        QString{"AirPodsWindows %1\nOS: %2\ndriver: %3\naap connected: %4 (via driver: %5)"}
+            .arg(
+                QStringLiteral(CONFIG_VERSION_STRING), QSysInfo::prettyProductName(),
+                Core::AAP::Manager::IsMagicAAPDriverAvailable()
+                    ? QStringLiteral("installed")
+                    : QStringLiteral("not installed"),
+                aapConnected ? QStringLiteral("yes") : QStringLiteral("no"),
+                viaDriver ? QStringLiteral("yes") : QStringLiteral("no"))
+            .toStdString();
+    const auto report = Core::Diagnostics::Recorder::Instance().BuildReport(header);
+    file.write(report.data(), static_cast<qint64>(report.size()));
 }
 
 // Blueprint 2.5: puts the live sensor readout under its own setting on the Features page, so the
@@ -1008,7 +1034,14 @@ void SettingsWindow::Update(const Fields &fields, bool trigger)
     _ui.cbEarDetectSensitivity->setCurrentIndex(static_cast<int>(fields.ear_detect_sensitivity));
     _ui.cbEarDetectSensitivity->setEnabled(fields.automatic_ear_detection);
     _ui.cbLidPopup->setChecked(fields.popup_on_lid_open);
-    _ui.cbCheckForUpdates->setChecked(fields.check_for_updates);
+    _ui.cbCheckForUpdates->setChecked(fields.auto_update_check);
+    const auto lowBatteryThreshold =
+        Core::Settings::NormalizeLowBatteryThreshold(fields.low_battery_threshold);
+    _ui.cbLowBatteryNotification->setChecked(fields.low_battery_notification);
+    _ui.hsLowBatteryThreshold->setValue(lowBatteryThreshold);
+    _ui.lblLowBatteryThresholdValue->setText(QStringLiteral("%1%").arg(lowBatteryThreshold));
+    _ui.hsLowBatteryThreshold->setEnabled(fields.low_battery_notification);
+    _ui.lblLowBatteryThresholdValue->setEnabled(fields.low_battery_notification);
 
     _ui.cbConversationalAwareness->setChecked(fields.conversational_awareness);
 

@@ -238,11 +238,11 @@ void OnApply_audio_auto_connect_enabled(const Fields &newFields)
     });
 }
 
-void OnApply_check_for_updates(const Fields &newFields)
+void OnApply_auto_update_check(const Fields &newFields)
 {
-    LOG(Info, "OnApply_check_for_updates: {}", newFields.check_for_updates);
+    LOG(Info, "OnApply_auto_update_check: {}", newFields.auto_update_check);
     Impl::NotifyApplyObserver([&](ApplyObserver &observer) {
-        observer.OnCheckForUpdatesChanged(newFields.check_for_updates);
+        observer.OnAutoUpdateCheckChanged(newFields.auto_update_check);
     });
 }
 
@@ -372,6 +372,8 @@ public:
             });
             _fields.adaptive_noise_level =
                 Core::AAP::NormalizeAdaptiveNoiseLevel(_fields.adaptive_noise_level);
+            _fields.low_battery_threshold =
+                NormalizeLowBatteryThreshold(_fields.low_battery_threshold);
             return LoadResult::Successful;
         }
     }

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -76,7 +77,7 @@ public:
     // source-compatible, the presentation layer opts in.
     virtual void OnStemActionsChanged(const Core::AAP::StemActionTable &) {}
     // Defaulted like the other appended settings; the application owns the update checker.
-    virtual void OnCheckForUpdatesChanged(bool) {}
+    virtual void OnAutoUpdateCheckChanged(bool) {}
 };
 
 void SetApplyObserver(ApplyObserver *observer);
@@ -180,9 +181,13 @@ void SetRepository(std::unique_ptr<Repository> repository);
     callback(EarDetectSensitivity, ear_detect_sensitivity, {EarDetectSensitivity::Normal},           \
         Impl::OnApply(&OnApply_ear_detect_sensitivity),                                           \
         Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Ear detection debounce: Low 600 ms, Normal 300 ms, High 150 ms. Higher sensitivity reacts sooner.")}) \
-    callback(bool, check_for_updates, {true},                                                      \
-        Impl::OnApply(&OnApply_check_for_updates),                                                 \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.")})
+    callback(bool, auto_update_check, {true},                                                      \
+        Impl::OnApply(&OnApply_auto_update_check),                                                 \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Checks GitHub once an hour for a newer version and lets you know when one is available. Turn this off to stop update checks and notifications.")}) \
+    callback(bool, low_battery_notification, {true},                                               \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows a notification when an AirPod or the case battery falls to the level below. The alert fires once per drop and rearms after the battery recovers.")}) \
+    callback(uint8_t, low_battery_threshold, {20},                                                 \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Battery level that triggers the notification (5-50%).")})
 // clang-format on
 
 // `head_tracking` predates D5 and remains the single persisted switch. D5 deliberately reuses
@@ -361,7 +366,7 @@ void OnApply_battery_on_taskbar(const Fields &newFields);
 void OnApply_ppe_cap_level(const Fields &newFields);
 void OnApply_adaptive_noise_level(const Fields &newFields);
 void OnApply_head_tracking(const Fields &newFields);
-void OnApply_check_for_updates(const Fields &newFields);
+void OnApply_auto_update_check(const Fields &newFields);
 
 // Stem gestures. One apply callback covers all eight fields: the table is only meaningful as a
 // whole, and the change-detection in ModifiableSafeAccessor fires it for any single edit.
@@ -369,6 +374,12 @@ void OnApply_stem_actions(const Fields &newFields);
 
 // Collects the eight persisted gesture fields into the indexed table the protocol layer uses.
 Core::AAP::StemActionTable StemActionsOf(const Fields &fields) noexcept;
+
+// Keeps a hand-edited or legacy store from making the low-battery alert absurd.
+inline uint8_t NormalizeLowBatteryThreshold(uint8_t value) noexcept
+{
+    return std::clamp<uint8_t>(value, 5, 50);
+}
 
 struct MetaFields {
 #define DECLARE_META_FIELD(type, name, dft, ...)                                                   \

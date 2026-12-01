@@ -22,8 +22,10 @@
 
 #include <QFont>
 #include <QApplication>
+#include <QDesktopServices>
 #include <QPainter>
 #include <QSvgRenderer>
+#include <QUrl>
 
 #include <Config.h>
 #include "../Logger.h"
@@ -45,6 +47,10 @@ TrayIcon::TrayIcon(
     connect(_actionLowAudioLatency, &QAction::triggered, this, [](bool enabled) {
         Core::Settings::ModifiableAccess()->low_audio_latency = enabled;
     });
+    connect(
+        _actionBluetoothSettings, &QAction::triggered, this,
+        &TrayIcon::OnOpenBluetoothSettings);
+    connect(_actionExportDiagnostics, &QAction::triggered, this, &TrayIcon::OnExportDiagnostics);
     connect(_actionSettings, &QAction::triggered, this, &TrayIcon::OnSettingsClicked);
     connect(_actionAbout, &QAction::triggered, this, &TrayIcon::OnAboutClicked);
     connect(_actionQuit, &QAction::triggered, this, [] { Utils::Qt::QuitApplicationSafely(); });
@@ -78,6 +84,7 @@ TrayIcon::TrayIcon(
     _menu->addSeparator();
     _menu->addAction(_actionLinkToggle);
     _menu->addSeparator();
+    _menu->addAction(_actionNoiseCycle);
     _menu->addMenu(_noiseControlMenu);
     // A submenu is a separate popup window. The shared QMenu style is transparent, so only a
     // configured popup paints its own surface; without this the noise submenu's dark text lands
@@ -85,12 +92,15 @@ TrayIcon::TrayIcon(
     Theme::ConfigurePopupSurface(_noiseControlMenu);
     _menu->addSeparator();
     _menu->addAction(_actionLowAudioLatency);
+    _menu->addAction(_actionBluetoothSettings);
+    _menu->addAction(_actionExportDiagnostics);
     _menu->addAction(_actionSettings);
     _menu->addSeparator();
     _menu->addAction(_actionAbout);
     _menu->addAction(_actionQuit);
 
-    // Initially hide noise control menu until we have a connected ANC device
+    // Initially hide noise control entries until we have a connected ANC device
+    _actionNoiseCycle->setVisible(false);
     _noiseControlMenu->menuAction()->setVisible(false);
 
     _tray->setContextMenu(_menu);
@@ -125,6 +135,7 @@ void TrayIcon::SetupNoiseControlMenu()
     _noiseControlMenu->addAction(_actionAdaptive);
 
     // Connect signals
+    connect(_actionNoiseCycle, &QAction::triggered, this, &TrayIcon::OnNoiseControlCycleTriggered);
     connect(_actionNoiseOff, &QAction::triggered, this, [this]() {
         OnNoiseControlModeSelected(Core::AAP::NoiseControlMode::Off);
     });
@@ -161,6 +172,56 @@ void TrayIcon::OnNoiseControlModeSelected(Core::AAP::NoiseControlMode mode)
             UpdateNoiseControlMenuState();
         }
         LOG(Warn, "Failed to set noise control mode");
+    }
+}
+
+void TrayIcon::UpdateLowBatteryNotification(const Core::AirPods::State &state)
+{
+    const auto settings = Core::Settings::GetCurrent();
+    if (!settings.low_battery_notification) {
+        _lowBatteryMonitor.Reset();
+        return;
+    }
+
+    const auto level = [](const Core::Battery &battery) -> std::optional<uint32_t> {
+        return battery.Available() ? std::optional<uint32_t>{battery.Value()} : std::nullopt;
+    };
+    const Core::BatteryAlert::Monitor::Levels levels{
+        level(state.pods.left.battery), level(state.pods.right.battery),
+        level(state.caseBox.battery)};
+    const auto threshold =
+        Core::Settings::NormalizeLowBatteryThreshold(settings.low_battery_threshold);
+    if (const auto low = _lowBatteryMonitor.Update(levels, threshold); low.has_value()) {
+        ShowMessage(
+            tr("Battery low"), tr("A battery is at %1%.").arg(*low),
+            QSystemTrayIcon::Information);
+    }
+}
+
+void TrayIcon::OnOpenBluetoothSettings()
+{
+    if (!QDesktopServices::openUrl(QUrl{QStringLiteral("ms-settings:bluetooth")})) {
+        LOG(Warn, "Failed to open Bluetooth settings");
+        ShowMessage(
+            tr("Bluetooth settings"), tr("Could not open Windows Bluetooth settings."),
+            QSystemTrayIcon::Warning);
+    }
+}
+
+void TrayIcon::OnExportDiagnostics()
+{
+    // Dialog parents to the settings window; the tray action works while it is hidden.
+    _settingsWindow.ExportDiagnostics();
+}
+
+void TrayIcon::OnNoiseControlCycleTriggered()
+{
+    if (!_getAirPodsManager) {
+        LOG(Warn, "Noise control cycle requested without an AirPods manager; ignoring.");
+        return;
+    }
+    if (!_getAirPodsManager().CycleNoiseControl()) {
+        LOG(Warn, "Failed to cycle noise control mode");
     }
 }
 
@@ -201,6 +262,7 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
 
     // Show noise control menu for ANC-capable devices
     bool supportsANC = Core::AirPods::Manager::SupportsANC(state.model);
+    _actionNoiseCycle->setVisible(supportsANC);
     _noiseControlMenu->menuAction()->setVisible(supportsANC);
 
     // Update noise control mode if available from state
@@ -208,6 +270,8 @@ void TrayIcon::UpdateState(const Core::AirPods::State &state)
         _currentNoiseMode = state.noiseControlMode;
         UpdateNoiseControlMenuState();
     }
+
+    UpdateLowBatteryNotification(state);
 
     UpdateLinkAction();
     Repaint();
@@ -217,6 +281,7 @@ void TrayIcon::Unavailable()
 {
     _status = Status::Unavailable;
     _airPodsState.reset();
+    _lowBatteryMonitor.Reset();
     UpdateLinkAction();
     Repaint();
 }
@@ -231,7 +296,9 @@ void TrayIcon::Disconnect()
 
     _status = Status::Disconnected;
     _airPodsState.reset();
+    _lowBatteryMonitor.Reset();
     _currentNoiseMode.reset();
+    _actionNoiseCycle->setVisible(false);
     _noiseControlMenu->menuAction()->setVisible(false);
     UpdateLinkAction();
     Repaint();
@@ -241,7 +308,9 @@ void TrayIcon::Unbind()
 {
     _status = Status::Unbind;
     _airPodsState.reset();
+    _lowBatteryMonitor.Reset();
     _currentNoiseMode.reset();
+    _actionNoiseCycle->setVisible(false);
     _noiseControlMenu->menuAction()->setVisible(false);
     UpdateLinkAction();
     Repaint();

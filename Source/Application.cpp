@@ -580,7 +580,7 @@ void ApdApplication::OnAudioAutoConnectEnabledChanged(bool enable)
     _playbackMonitor->SetEnabled(enable);
 }
 
-void ApdApplication::OnCheckForUpdatesChanged(bool enable)
+void ApdApplication::OnAutoUpdateCheckChanged(bool enable)
 {
     if (_mainWindow != nullptr) {
         _mainWindow->SetUpdateChecksEnabled(enable);
