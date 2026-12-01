@@ -139,10 +139,19 @@ std::optional<AAPDeviceInfo> ParseDeviceInfo(std::span<const uint8_t> packet)
     if (packet[4] != 0x1D || packet[5] != 0x00) {
         return std::nullopt;
     }
-    // The five-byte preamble is fixed in the only documented 222-byte capture and
-    // in Docs/AAP-Protocol-Spec.md §3; string offsets are meaningless without it.
-    constexpr std::array<uint8_t, 5> kPreamble{0x02, 0xD5, 0x00, 0x04, 0x00};
-    if (!std::equal(kPreamble.begin(), kPreamble.end(), packet.begin() + 6)) {
+    // Explicit preamble allowlist. The 222-byte record (documented capture in
+    // Docs/AAP-Protocol-Spec.md §3) and the 284-byte AirPods Pro 3 record (real
+    // capture, 2026-12-01) open the string table at the same byte, so both parse
+    // with one layout. Anything else is rejected: no wildcard prefixes.
+    constexpr std::array<std::array<uint8_t, 5>, 2> kPreambles{{
+        {0x02, 0xD5, 0x00, 0x04, 0x00},
+        {0x02, 0x13, 0x01, 0x04, 0x00},
+    }};
+    const bool knownPreamble = std::any_of(
+        kPreambles.begin(), kPreambles.end(), [&packet](const std::array<uint8_t, 5> &preamble) {
+            return std::equal(preamble.begin(), preamble.end(), packet.begin() + 6);
+        });
+    if (!knownPreamble) {
         return std::nullopt;
     }
 

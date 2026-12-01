@@ -206,6 +206,25 @@ std::vector<uint8_t> BuildDeviceInfoPacket(std::initializer_list<QByteArray> fie
     return packet;
 }
 
+// Builds a 284-byte AirPods Pro 3-shaped record: the `02 13 01 04 00` preamble
+// observed on 2026-12-01, the same eleven fields, and the capture's 56 opaque
+// trailing bytes (all zero here — the parser must ignore them either way).
+std::vector<uint8_t> BuildPro3DeviceInfoPacket(const char *serial = "QXN2PRO3FIX")
+{
+    std::vector<uint8_t> packet =
+        Hex({0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 0x02, 0x13, 0x01, 0x04, 0x00});
+    const std::vector<QByteArray> fields{
+        "AirPods Pro 3", "A3064",    "Apple Inc.", serial,
+        "8B47",          "8B47",     "1.0.0",      "com.apple.accessory.updater.app.71",
+        "L2PRO3FIX",     "R2PRO3FIX", "1"};
+    for (const auto &field : fields) {
+        packet.insert(packet.end(), field.constData(), field.constData() + field.size());
+        packet.push_back(0x00);
+    }
+    packet.resize(284, 0x00);
+    return packet;
+}
+
 } // namespace
 
 class AAPProtocolTests : public QObject
@@ -1140,6 +1159,56 @@ private slots:
         packet = DeviceInfoSample();
         packet[3] = 0x01;
         QVERIFY(!ParseDeviceInfo(packet).has_value());
+    }
+
+    void DeviceInfoAccepts284BytePro3Record()
+    {
+        // Pro 3 firmware 9B47 sends a 284-byte record whose preamble is
+        // `02 13 01 04 00` and whose string table still starts at byte 11
+        // (real capture, 2026-12-01). The 56 trailing bytes stay unparsed.
+        const auto packet = BuildPro3DeviceInfoPacket("QXN2PRO3FIX");
+        QCOMPARE(packet.size(), size_t{284});
+        const auto info = ParseDeviceInfo(packet);
+        QVERIFY(info.has_value());
+        QCOMPARE(info->name, std::string{"AirPods Pro 3"});
+        QCOMPARE(info->model, std::string{"A3064"});
+        QCOMPARE(info->serial, std::string{"QXN2PRO3FIX"});
+        QCOMPARE(info->firmware1, std::string{"8B47"});
+        QCOMPARE(info->leftSerial, std::string{"L2PRO3FIX"});
+        QCOMPARE(info->rightSerial, std::string{"R2PRO3FIX"});
+    }
+
+    void DeviceInfoRejectsUnknownPreamble()
+    {
+        // Only the two captured preambles are accepted; a record shaped like the
+        // Pro 3 capture but with an unseen preamble must stay unparsed.
+        auto packet = BuildPro3DeviceInfoPacket();
+        packet[7] = 0x99;
+        QVERIFY(!ParseDeviceInfo(packet).has_value());
+
+        packet = BuildPro3DeviceInfoPacket();
+        packet[8] = 0x00; // the 222-byte record's third byte, paired with Pro bytes
+        QVERIFY(!ParseDeviceInfo(packet).has_value());
+    }
+
+    void DeviceInfoRejectsTruncatedPro3Records()
+    {
+        const auto sample = BuildPro3DeviceInfoPacket();
+        size_t fieldEnds = 0;
+        for (size_t i = 11, seen = 0; i < sample.size() && seen < 11; ++i) {
+            if (sample[i] == 0x00) {
+                ++seen;
+                fieldEnds = i + 1;
+            }
+        }
+        QVERIFY(fieldEnds > 11);
+        for (size_t length = 11; length < fieldEnds; ++length) {
+            const std::vector<uint8_t> prefix(
+                sample.begin(), sample.begin() + static_cast<ptrdiff_t>(length));
+            QVERIFY2(
+                !ParseDeviceInfo(prefix).has_value(),
+                qPrintable(QString{"Pro 3 prefix of %1 bytes was accepted"}.arg(length)));
+        }
     }
 
     void DeviceInfoRejectsBrokenPreambleSkeleton()

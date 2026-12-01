@@ -44,16 +44,19 @@ struct AAPDeviceInfo {
 };
 
 // Pure 0x001D record parser, validated against the 222-byte real capture in
-// librepods "AAP Definitions.md" (offset table in Docs/AAP-Protocol-Spec.md §3):
+// librepods "AAP Definitions.md" (offset table in Docs/AAP-Protocol-Spec.md §3)
+// and a 284-byte AirPods Pro 3 capture (2026-12-01):
 //   offset 0-3   header `04 00 04 00`
 //   offset 4-5   little-endian opcode `1D 00`
-//   offset 6-10  unknown preamble bytes; every observed capture carries the NUL
-//                skeleton `?? ?? 00 ?? 00`, and the first string starts at 11
+//   offset 6-10  five preamble bytes from an explicit allowlist: `02 D5 00 04 00`
+//                (222-byte records) or `02 13 01 04 00` (284-byte Pro 3 records).
+//                Both open the string table at offset 11.
 //   offset 11..  NUL-separated UTF-8 text fields — only the first 11 are read:
 //     name, model, manufacturer, serial, firmware v1, firmware v2, hardware
 //     revision, updater identifier, left-bud serial, right-bud serial, numeric
-//     version. Everything after the 11th field is the trailing encrypted blob
-//     and is deliberately ignored.
+//     version. The 222-byte record continues with an encrypted blob; the 284-byte
+//     record carries 56 trailing bytes after the eleventh field. Everything after
+//     that field is deliberately ignored.
 //
 // Encoding evidence (UTF-8, not UTF-16): librepods "AAP Definitions.md" line
 // "The strings are null-terminated UTF-8 strings", the byte-exact ASCII sample

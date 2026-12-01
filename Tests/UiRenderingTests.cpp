@@ -39,6 +39,7 @@
 
 #include <magic_enum.hpp>
 
+#include "Source/Core/AAPDeviceInfo.h"
 #include "Source/Core/QuickConnect.h"
 #include "Source/Core/Settings.h"
 #include "Source/Core/AirPods.h"
@@ -2797,6 +2798,35 @@ private Q_SLOTS:
                 QCOMPARE(label->textFormat(), Qt::PlainText);
             }
         }
+    }
+
+    void DeviceInfoRowsForParsedPro3RecordIncludeSerials()
+    {
+        // End to end minus the wire: a 284-byte Pro 3-shaped record (real capture
+        // preamble, 56 opaque trailing bytes) must surface as card rows.
+        std::vector<uint8_t> record{0x04, 0x00, 0x04, 0x00, 0x1D,
+                                    0x00, 0x02, 0x13, 0x01, 0x04, 0x00};
+        const std::vector<QByteArray> fields{
+            "AirPods Pro 3", "A3064",   "Apple Inc.", "QXN2PRO3FIX", "8B47", "8B47",
+            "1.0.0",         "updater", "L2PRO3FIX",  "R2PRO3FIX",   "1"};
+        for (const auto &field : fields) {
+            record.insert(record.end(), field.constData(), field.constData() + field.size());
+            record.push_back(0x00);
+        }
+        record.resize(284, 0x00);
+
+        const auto info = Core::AAP::ParseDeviceInfo(record);
+        QVERIFY(info.has_value());
+        const auto rows = Gui::DeviceInfoCard::RowsFor(std::optional{*info});
+        const auto hasValue = [&rows](const QString &value) {
+            return std::any_of(
+                rows.begin(), rows.end(),
+                [&value](const Gui::DeviceInfoCard::Row &row) { return row.value == value; });
+        };
+        QVERIFY(hasValue(QStringLiteral("AirPods Pro 3")));
+        QVERIFY(hasValue(QStringLiteral("QXN2PRO3FIX")));
+        QVERIFY(hasValue(QStringLiteral("L2PRO3FIX")));
+        QVERIFY(hasValue(QStringLiteral("R2PRO3FIX")));
     }
 
     void DeviceInfoCardRowsSkipEmptyFields()

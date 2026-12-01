@@ -208,6 +208,22 @@ std::vector<uint8_t> BuildDeviceInfoWithSerial(const char *serial)
     return packet;
 }
 
+// Same record shaped as the 284-byte AirPods Pro 3 capture: `02 13 01 04 00`
+// preamble and 56 opaque trailing bytes.
+std::vector<uint8_t> BuildPro3DeviceInfoWithSerial(const char *serial)
+{
+    std::vector<uint8_t> packet{0x04, 0x00, 0x04, 0x00, 0x1D, 0x00, 0x02, 0x13, 0x01, 0x04, 0x00};
+    const std::vector<const char *> fields{
+        "AirPods Pro 3", "A3064",    "Apple Inc.", serial,   "8B47", "8B47",
+        "1.0.0",         "updater",  "Lserial",    "Rserial", "1"};
+    for (const char *field : fields) {
+        packet.insert(packet.end(), field, field + std::char_traits<char>::length(field));
+        packet.push_back(0x00);
+    }
+    packet.resize(284, 0x00);
+    return packet;
+}
+
 } // namespace
 class UnavailableSeqPacketTransport final : public AAPTestSupport::FakeTransport
 {
@@ -2891,6 +2907,29 @@ private slots:
         QCOMPARE(cached->serial, std::string{"QXNRHHYXP6"});
         QCOMPARE(lastAttempt.address, uint64_t{1});
         QCOMPARE(lastAttempt.generation, uint64_t{1});
+    }
+
+    // A 284-byte Pro 3 record must pass framing, parse, and land in the cache
+    // exactly like the 222-byte record.
+    void Pro3DeviceInfoRecordCachesSerial()
+    {
+        Core::AAP::Manager manager;
+        int calls = 0;
+        Core::AAP::Callbacks callbacks;
+        callbacks.onDeviceInfoChanged = [&calls](Core::AAP::AAPAttempt) { ++calls; };
+        manager.SetCallbacks(std::move(callbacks));
+        manager._attempt = Core::AAP::AAPAttempt{1, 1};
+        manager._connected = true;
+
+        const auto record = BuildPro3DeviceInfoWithSerial("QXN2PRO3FIX");
+        QCOMPARE(record.size(), size_t{284});
+        manager.ProcessPacket(record);
+
+        QCOMPARE(calls, 1);
+        const auto cached = manager.GetDeviceInfo();
+        QVERIFY(cached.has_value());
+        QCOMPARE(cached->serial, std::string{"QXN2PRO3FIX"});
+        QCOMPARE(cached->model, std::string{"A3064"});
     }
 
     // A rejected record must keep the previous cache intact (the UI keeps showing
