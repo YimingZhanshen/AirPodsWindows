@@ -264,6 +264,7 @@ private slots:
 
     // Explicit link control (blueprint 2.8)
     void linkPlanAndSuppressionArePure();
+    void bluetoothAudioEndpointParentClassification();
     void linkConnectHappyPath();
     void linkDisconnectSuppressesAutomaticReconnect();
     void manualQuickConnectLiftsSuppression();
@@ -780,6 +781,28 @@ void QuickConnectTests::linkPlanAndSuppressionArePure()
     QVERIFY(BL::SuppressionFor(BL::Outcome::AlreadyDisconnected) == std::optional<bool>{true});
     QVERIFY(BL::SuppressionFor(BL::Outcome::Connected) == std::optional<bool>{false});
     QVERIFY(!BL::SuppressionFor(BL::Outcome::TimedOut).has_value());
+}
+
+void QuickConnectTests::bluetoothAudioEndpointParentClassification()
+{
+    namespace BL = Core::BluetoothLink;
+
+    // The endpoint devnodes are MMDEVAPI/SWD children; only the parent names the
+    // Bluetooth audio function. A2DP parents carry the profile GUID and address,
+    // HFP parents carry the per-radio audio function - both must classify.
+    QVERIFY(BL::IsBluetoothAudioEndpointParent(
+        L"BTHENUM\\{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&2027"
+        L"\\a&26af450f&0&001122334455_C00000000"));
+    QVERIFY(BL::IsBluetoothAudioEndpointParent(L"BTHENUM\\DEV_001122334455"
+                                               L"\\A&26AF450F&0&BLUETOOTHDEVICE_001122334455"));
+    QVERIFY(BL::IsBluetoothAudioEndpointParent(L"bthhfenum\\BthHFPAudio\\b&1f791dcf&0&97"));
+
+    QVERIFY(!BL::IsBluetoothAudioEndpointParent(
+        L"USB\\VID_3206&PID_0798&MI_00\\6&d6a02ad&0&0000"));
+    QVERIFY(!BL::IsBluetoothAudioEndpointParent(L"ROOT\\SteamStreamingSpeakers\\0000"));
+    QVERIFY(!BL::IsBluetoothAudioEndpointParent(L"SWD\\MMDEVAPI\\{0.0.0.00000000}.{guid}"));
+    QVERIFY(!BL::IsBluetoothAudioEndpointParent(L"BTHENUM"));
+    QVERIFY(!BL::IsBluetoothAudioEndpointParent(L""));
 }
 
 void QuickConnectTests::linkConnectHappyPath()

@@ -58,11 +58,10 @@ namespace {
 constexpr ULONG kOneShotReconnectId = 0;
 constexpr ULONG kOneShotDisconnectId = 1;
 
-// PKEY_Device_EnumeratorName, mirrored locally: pulling
-// Functiondiscoverykeys_devpkey.h here trips its include-order contract with
-// mmdeviceapi.h, and only this one key is needed.
-constexpr PROPERTYKEY kPkeyDeviceEnumeratorName{
-    {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 2};
+// DEVPKEY_Device_Parent, mirrored locally: pulling devpkey.h here trips its
+// include-order contract with mmdeviceapi.h, and only this one key is needed.
+constexpr PROPERTYKEY kPkeyDeviceParent{
+    {0x4340a6c5, 0x93fa, 0x4706, {0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}}, 2};
 
 // Profile markers observed in BTHENUM filter device instance paths. A device
 // instance for a classic audio function ends with the remote BD_ADDR in
@@ -245,11 +244,13 @@ std::optional<ResolvedFilter> ResolveFilter(
     return resolved;
 }
 
-// Bluetooth audio endpoints enumerate as BTHENUM (A2DP) or BTHHFENUM (HFP).
-// Non-Bluetooth endpoints (speakers, HDMI, USB) can never match a Bluetooth
-// address, and their topology walk has no BtAudio KS control, so letting them
-// fail the walk would turn every link read into Unreadable. Returns nullopt
-// when the enumerator name cannot be read; those still take the strict path.
+// Classifies an endpoint by its PnP parent devnode. MMDEVAPI enumerates the
+// audio endpoint itself, so the endpoint's own enumerator name is not BTHENUM;
+// the parent is the BTHENUM (A2DP) or BTHHFENUM (HFP) audio function. Skipping
+// non-Bluetooth endpoints (speakers, HDMI, USB) here keeps their topology walk,
+// which has no BtAudio KS control, from turning every link read into
+// Unreadable. Returns nullopt when the parent cannot be read; those still take
+// the strict topology path.
 std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
 {
     OS::Windows::Com::UniquePtr<IPropertyStore> propertyStore;
@@ -258,20 +259,19 @@ std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
         return std::nullopt;
     }
 
-    PROPVARIANT name;
-    PropVariantInit(&name);
-    result = propertyStore->GetValue(kPkeyDeviceEnumeratorName, &name);
+    PROPVARIANT parent;
+    PropVariantInit(&parent);
+    result = propertyStore->GetValue(kPkeyDeviceParent, &parent);
     if (FAILED(result)) {
-        PropVariantClear(&name);
+        PropVariantClear(&parent);
         return std::nullopt;
     }
 
     std::optional<bool> isBluetooth;
-    if (name.vt == VT_LPWSTR && name.pwszVal != nullptr) {
-        isBluetooth = _wcsicmp(name.pwszVal, L"BTHENUM") == 0 ||
-                      _wcsicmp(name.pwszVal, L"BTHHFENUM") == 0;
+    if (parent.vt == VT_LPWSTR && parent.pwszVal != nullptr) {
+        isBluetooth = IsBluetoothAudioEndpointParent(parent.pwszVal);
     }
-    PropVariantClear(&name);
+    PropVariantClear(&parent);
     return isBluetooth;
 }
 
