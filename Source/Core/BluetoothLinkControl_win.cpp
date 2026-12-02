@@ -29,10 +29,13 @@
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
 #include <devicetopology.h>
+#include <Functiondiscoverykeys_devpkey.h>
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
+#include <propvarutil.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -161,63 +164,110 @@ struct ResolvedFilter {
     std::wstring filterId;
 };
 
-std::optional<ResolvedFilter> ResolveFilter(IMMDeviceEnumerator &enumerator, IMMDevice &endpoint)
+std::optional<ResolvedFilter> ResolveFilter(
+    IMMDeviceEnumerator &enumerator, IMMDevice &endpoint, int &stage, HRESULT &error)
 {
+    stage = 0;
     OS::Windows::Com::UniquePtr<IDeviceTopology> topology;
     HRESULT result = endpoint.Activate(
         topology.GetIID(), CLSCTX_ALL, nullptr,
         reinterpret_cast<void **>(topology.ReleaseAndAddressOf()));
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 1;
     OS::Windows::Com::UniquePtr<IConnector> connector;
     result = topology->GetConnector(0, connector.ReleaseAndAddressOf());
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 2;
     OS::Windows::Com::UniquePtr<IConnector> connectedConnector;
     result = connector->GetConnectedTo(connectedConnector.ReleaseAndAddressOf());
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 3;
     OS::Windows::Com::UniquePtr<IPart> part;
     result = connectedConnector->QueryInterface(
         part.GetIID(), reinterpret_cast<void **>(part.ReleaseAndAddressOf()));
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 4;
     OS::Windows::Com::UniquePtr<IDeviceTopology> connectedTopology;
     result = part->GetTopologyObject(connectedTopology.ReleaseAndAddressOf());
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 5;
     LPWSTR rawFilterId{};
     result = connectedTopology->GetDeviceId(&rawFilterId);
     if (FAILED(result) || rawFilterId == nullptr) {
+        error = result;
         return std::nullopt;
     }
     ResolvedFilter resolved;
     resolved.filterId = rawFilterId;
     CoTaskMemFree(rawFilterId);
 
+    stage = 6;
     OS::Windows::Com::UniquePtr<IMMDevice> adapter;
     result = enumerator.GetDevice(resolved.filterId.c_str(), adapter.ReleaseAndAddressOf());
     if (FAILED(result)) {
+        error = result;
         return std::nullopt;
     }
 
+    stage = 7;
     result = adapter->Activate(
         resolved.ksControl.GetIID(), CLSCTX_ALL, nullptr,
         reinterpret_cast<void **>(resolved.ksControl.ReleaseAndAddressOf()));
     if (FAILED(result) || !resolved.ksControl) {
+        error = result;
         return std::nullopt;
     }
     return resolved;
+}
+
+// Bluetooth audio endpoints enumerate as BTHENUM (A2DP) or BTHHFENUM (HFP).
+// Non-Bluetooth endpoints (speakers, HDMI, USB) can never match a Bluetooth
+// address, and their topology walk has no BtAudio KS control, so letting them
+// fail the walk would turn every link read into Unreadable. Returns nullopt
+// when the enumerator name cannot be read; those still take the strict path.
+std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
+{
+    OS::Windows::Com::UniquePtr<IPropertyStore> propertyStore;
+    HRESULT result = endpoint.OpenPropertyStore(STGM_READ, propertyStore.ReleaseAndAddressOf());
+    if (FAILED(result)) {
+        return std::nullopt;
+    }
+
+    PROPVARIANT name;
+    PropVariantInit(&name);
+    result = propertyStore->GetValue(PKEY_Device_EnumeratorName, &name);
+    if (FAILED(result)) {
+        PropVariantClear(&name);
+        return std::nullopt;
+    }
+
+    std::optional<bool> isBluetooth;
+    if (name.vt == VT_LPWSTR && name.pwszVal != nullptr) {
+        isBluetooth = _wcsicmp(name.pwszVal, L"BTHENUM") == 0 ||
+                      _wcsicmp(name.pwszVal, L"BTHHFENUM") == 0;
+    }
+    PropVariantClear(&name);
+    return isBluetooth;
 }
 
 // KSPROPERTY_TYPE_BASICSUPPORT probe for one one-shot id; the BtAudio driver
@@ -341,7 +391,7 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
     // This walk runs on every poll of a link attempt; log the generic causes of
     // "unreadable" once per process so a user report can be diagnosed from the
     // log without flooding it.
-    static std::atomic<bool> loggedUnresolvedTopology{false};
+    static std::array<std::atomic<bool>, 8> loggedUnresolvedStage{};
     static std::atomic<bool> loggedIncompleteCapability{false};
 
     auto enumerator = CreateDeviceEnumerator();
@@ -386,13 +436,27 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             continue;
         }
 
-        auto resolved = ResolveFilter(*enumerator.operator->(), *endpoint.operator->());
+        if (const auto isBluetooth = IsBluetoothAudioEndpoint(*endpoint.operator->());
+            isBluetooth.has_value() && !*isBluetooth)
+        {
+            continue;
+        }
+
+        int stage = -1;
+        HRESULT stageError = S_OK;
+        auto resolved =
+            ResolveFilter(*enumerator.operator->(), *endpoint.operator->(), stage, stageError);
         if (!resolved.has_value()) {
             // Without the filter id we cannot know whether this endpoint
             // belongs to the target. Skipping it could turn a failed query
             // into false Absent/Disconnected evidence.
-            if (!loggedUnresolvedTopology.exchange(true)) {
-                LOG(Warn, "Bluetooth endpoint topology unresolved; link state reads as unreadable");
+            if (stage >= 0 && static_cast<size_t>(stage) < loggedUnresolvedStage.size() &&
+                !loggedUnresolvedStage[static_cast<size_t>(stage)].exchange(true))
+            {
+                LOG(Warn,
+                    "Bluetooth endpoint topology unresolved at stage {} (HRESULT {:#x}); link "
+                    "state reads as unreadable",
+                    stage, stageError);
             }
             collection.readable = false;
             continue;
