@@ -29,7 +29,6 @@
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
 #include <devicetopology.h>
-#include <Functiondiscoverykeys_devpkey.h>
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
@@ -58,6 +57,12 @@ namespace {
 // them for both directions to keep the two call sites consistent.
 constexpr ULONG kOneShotReconnectId = 0;
 constexpr ULONG kOneShotDisconnectId = 1;
+
+// PKEY_Device_EnumeratorName, mirrored locally: pulling
+// Functiondiscoverykeys_devpkey.h here trips its include-order contract with
+// mmdeviceapi.h, and only this one key is needed.
+constexpr PROPERTYKEY kPkeyDeviceEnumeratorName{
+    {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 2};
 
 // Profile markers observed in BTHENUM filter device instance paths. A device
 // instance for a classic audio function ends with the remote BD_ADDR in
@@ -255,7 +260,7 @@ std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
 
     PROPVARIANT name;
     PropVariantInit(&name);
-    result = propertyStore->GetValue(PKEY_Device_EnumeratorName, &name);
+    result = propertyStore->GetValue(kPkeyDeviceEnumeratorName, &name);
     if (FAILED(result)) {
         PropVariantClear(&name);
         return std::nullopt;
