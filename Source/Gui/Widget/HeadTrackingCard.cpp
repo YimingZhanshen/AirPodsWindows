@@ -122,11 +122,11 @@ void HeadTrackingAttitudeView::paintEvent(QPaintEvent *)
     const auto pose = MapHeadTrackingPose(_view.sample);
     painter.save();
     painter.translate(disc.center());
-    // Visual proportion only: full-scale yaw/pitch moves the head within half the disc, and roll
-    // rotates it. No physical angle is implied anywhere in the UI.
+    // Visual proportion only: full-scale yaw/pitch moves the head within half the disc. Mirror
+    // view: a head turned to its right draws to the left, chin up draws upward. No physical
+    // angle is implied anywhere in the UI.
     painter.translate(
-        pose.yaw / 90.0 * radius * 0.5, -pose.pitch / 90.0 * radius * 0.5);
-    painter.rotate(pose.roll);
+        -pose.yaw / 90.0 * radius * 0.5, -pose.pitch / 90.0 * radius * 0.5);
 
     QPen headPen{stroke, 3};
     headPen.setCapStyle(Qt::RoundCap);

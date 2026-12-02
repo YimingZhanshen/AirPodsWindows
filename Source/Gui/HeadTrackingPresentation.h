@@ -90,10 +90,12 @@ HeadTrackingSample NormalizeHeadTrackingSample(const HeadTrackingCounts &counts)
 
 // Visual-only mapping from the normalized channels to drawing angles. The protocol documents no
 // physical scale, so these degrees exist to rotate a picture, not to claim a measured angle.
+// Pro 3 hardware capture (2026-12-02): yaw lives in (o2 - o3)/2 and pitch in (o2 + o3)/2, the
+// combination the iOS HeadOrientation math uses; o1 moved with both axes too and carries no
+// clean roll, so no rotation channel is claimed here.
 struct HeadTrackingPose {
-    double yaw{0.0};   // orientation 2
-    double pitch{0.0}; // orientation 3
-    double roll{0.0};  // orientation 1
+    double yaw{0.0};   // + = head turned to its right
+    double pitch{0.0}; // + = chin up
 
     bool operator==(const HeadTrackingPose &) const = default;
 };

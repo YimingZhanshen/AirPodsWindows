@@ -385,6 +385,7 @@ private Q_SLOTS:
     void RecenterOffsetsClampFullScale();
     void RecenterClearsOnNewSession();
     void PoseMappingClampsFullScale();
+    void PoseMappingFollowsPro3YawPitchCombination();
     void HeadTrackingIntentReplaysStartAndStop();
     void HeadTrackingIntentTogglingBackDuringStopResubmits();
     void HeadTrackingSettingPersistsWithoutAbiBump();
@@ -1193,15 +1194,37 @@ void AirPodsDomainTests::PoseMappingClampsFullScale()
     Gui::HeadTrackingSample sample;
     sample.orientation = {0.5, -0.25, 0.75};
     auto pose = Gui::MapHeadTrackingPose(sample);
-    QCOMPARE(pose.roll, 45.0);   // orientation 1
-    QCOMPARE(pose.yaw, -22.5);   // orientation 2
-    QCOMPARE(pose.pitch, 67.5);  // orientation 3
+    QCOMPARE(pose.yaw, -45.0);   // (o2 - o3) / 2
+    QCOMPARE(pose.pitch, -22.5); // -(o2 + o3) / 2
 
     sample.orientation = {-2.0, 2.0, 8.0};
     pose = Gui::MapHeadTrackingPose(sample);
-    QCOMPARE(pose.roll, -90.0);
-    QCOMPARE(pose.yaw, 90.0);
-    QCOMPARE(pose.pitch, 90.0);
+    QCOMPARE(pose.yaw, -90.0);
+    QCOMPARE(pose.pitch, -90.0);
+}
+
+void AirPodsDomainTests::PoseMappingFollowsPro3YawPitchCombination()
+{
+    // Deltas from a real Pro 3 capture (2026-12-02, relative to the neutral sample):
+    // right turn {o1:+71, o2:+9887, o3:-6997}, chin up {o1:+4147, o2:-5236, o3:-5000}.
+    Gui::HeadTrackingSample sample;
+    sample.orientation = {71.0 / 32768.0, 9887.0 / 32768.0, -6997.0 / 32768.0};
+    auto pose = Gui::MapHeadTrackingPose(sample);
+    QVERIFY2(
+        pose.yaw > 20.0 && pose.yaw < 27.0,
+        qPrintable(QStringLiteral("right turn yaw %1").arg(pose.yaw)));
+    QVERIFY2(
+        std::abs(pose.pitch) < 8.0,
+        qPrintable(QStringLiteral("right turn pitch %1").arg(pose.pitch)));
+
+    sample.orientation = {4147.0 / 32768.0, -5236.0 / 32768.0, -5000.0 / 32768.0};
+    pose = Gui::MapHeadTrackingPose(sample);
+    QVERIFY2(
+        pose.pitch > 10.0 && pose.pitch < 18.0,
+        qPrintable(QStringLiteral("chin up pitch %1").arg(pose.pitch)));
+    QVERIFY2(
+        std::abs(pose.yaw) < 2.0,
+        qPrintable(QStringLiteral("chin up yaw %1").arg(pose.yaw)));
 }
 
 void AirPodsDomainTests::HeadTrackingIntentReplaysStartAndStop()

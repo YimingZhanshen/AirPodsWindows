@@ -60,9 +60,9 @@ HeadTrackingPose MapHeadTrackingPose(const HeadTrackingSample &sample) noexcept
     const auto degrees = [](double normalized) {
         return std::clamp(normalized, -1.0, 1.0) * 90.0;
     };
-    return HeadTrackingPose{
-        degrees(sample.orientation[1]), degrees(sample.orientation[2]),
-        degrees(sample.orientation[0])};
+    const double yaw = (sample.orientation[1] - sample.orientation[2]) * 0.5;
+    const double pitch = -(sample.orientation[1] + sample.orientation[2]) * 0.5;
+    return HeadTrackingPose{degrees(yaw), degrees(pitch)};
 }
 
 void HeadTrackingViewModel::ResetReadout()
