@@ -420,6 +420,7 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
     static std::array<std::atomic<bool>, 8> loggedUnresolvedStage{};
     static std::atomic<bool> loggedIncompleteCapability{false};
     static std::atomic<bool> loggedFilterActivation{false};
+    static std::atomic<bool> loggedHfpUnresolved{false};
 
     auto enumerator = CreateDeviceEnumerator();
     if (!enumerator) {
@@ -509,10 +510,20 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             resolved = ResolveFilter(
                 *enumerator.operator->(), *endpoint.operator->(), stage, stageError);
             if (!resolved.has_value()) {
-                // A disconnected HFP audio function has a detached topology
-                // and a parent id without an address, so it cannot be
-                // targeted; the A2DP filter covers reconnect.
-                if (hfpParent && state != DEVICE_STATE_ACTIVE) {
+                // An HFP audio function hides its BTHENUM filter behind the
+                // endpoint topology, which has no connected object while the
+                // link is down (E_NOTFOUND) even though the endpoint may still
+                // report ACTIVE - and its parent id carries no address to fall
+                // back on. Skipping it cannot hide a mistake on the target:
+                // reconnect is driven from A2DP, and what HFP state we cannot
+                // read simply stays absent from the plan.
+                if (hfpParent) {
+                    if (!loggedHfpUnresolved.exchange(true)) {
+                        LOG(Info,
+                            "HFP filter unresolved (stage {}, HRESULT {:#x}); skipping this "
+                            "profile for the attempt",
+                            stage, stageError);
+                    }
                     continue;
                 }
                 // Without the filter id we cannot know whether this endpoint
