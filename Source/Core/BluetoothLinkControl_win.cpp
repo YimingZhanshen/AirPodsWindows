@@ -29,6 +29,7 @@
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
 #include <devicetopology.h> // IKsControl; the SDK defines it here, not in ksproxy.h
+#include <propkeydef.h>     // DEFINE_PROPERTYKEY for the devpkey header below
 #include <Functiondiscoverykeys_devpkey.h>
 #include <ks.h>
 #include <ksmedia.h>
