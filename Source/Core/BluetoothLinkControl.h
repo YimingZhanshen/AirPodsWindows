@@ -53,7 +53,6 @@
 #include <optional>
 #include <span>
 #include <stop_token>
-#include <string_view>
 
 namespace Core::BluetoothLink {
 
@@ -76,36 +75,6 @@ enum class ServiceStatus : uint8_t {
     Disconnected, // driver evidence proves the profile link is down
     Connected,    // validated driver evidence proves the profile link is up
 };
-
-// Audio endpoints are enumerated by MMDEVAPI, so an endpoint's own PnP
-// enumerator is never BTHENUM; its parent devnode is the Bluetooth audio
-// function (BTHENUM for A2DP, BTHHFENUM for hands-free). Classifying by parent
-// keeps non-Bluetooth endpoints out of the topology walk without relying on the
-// endpoint's own (unrelated) enumerator.
-inline bool IsBluetoothAudioEndpointParent(std::wstring_view parentInstanceId)
-{
-    constexpr std::wstring_view kPrefixes[] = {L"BTHENUM\\", L"BTHHFENUM\\"};
-    for (const auto prefix : kPrefixes) {
-        if (parentInstanceId.size() < prefix.size()) {
-            continue;
-        }
-        bool match = true;
-        for (size_t i = 0; i < prefix.size(); ++i) {
-            auto character = parentInstanceId[i];
-            if (character >= L'a' && character <= L'z') {
-                character = character - L'a' + L'A';
-            }
-            if (character != prefix[i]) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
-            return true;
-        }
-    }
-    return false;
-}
 
 // One endpoint's contribution to profile state. MMDevice ACTIVE alone is not
 // connection proof: `connected` comes from jack/pin driver evidence, or from an

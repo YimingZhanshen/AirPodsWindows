@@ -28,13 +28,11 @@
 
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
-#include <devicetopology.h>
+#include <cfgmgr32.h>
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
-#include <propvarutil.h>
 
-#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -57,11 +55,6 @@ namespace {
 // them for both directions to keep the two call sites consistent.
 constexpr ULONG kOneShotReconnectId = 0;
 constexpr ULONG kOneShotDisconnectId = 1;
-
-// DEVPKEY_Device_Parent, mirrored locally: pulling devpkey.h here trips its
-// include-order contract with mmdeviceapi.h, and only this one key is needed.
-constexpr PROPERTYKEY kPkeyDeviceParent{
-    {0x4340a6c5, 0x93fa, 0x4706, {0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}}, 2};
 
 // Profile markers observed in BTHENUM filter device instance paths. A device
 // instance for a classic audio function ends with the remote BD_ADDR in
@@ -159,142 +152,40 @@ OS::Windows::Com::UniquePtr<IMMDeviceEnumerator> CreateDeviceEnumerator()
     return enumerator;
 }
 
-// Walks the endpoint topology to the connected adapter (the BTHENUM filter
-// device) and activates IKsControl on it, mirroring the reconnect path in
-// QuickConnect_win. Returns the filter device id so callers can classify the
-// profile and deduplicate requests per driver instance.
-struct ResolvedFilter {
-    OS::Windows::Com::UniquePtr<IKsControl> ksControl;
-    std::wstring filterId;
-};
-
-std::optional<ResolvedFilter> ResolveFilter(
-    IMMDeviceEnumerator &enumerator, IMMDevice &endpoint, int &stage, HRESULT &error)
+// The audio endpoint topology only exists while the link is up; a paired but
+// disconnected headset detaches it (GetConnectedTo returns E_NOTFOUND), and an
+// endpoint's own IMMDevice property store exposes interface properties only -
+// not the parent devnode id. Enumerate the classic audio function devnodes
+// instead: every BTHENUM instance id embeds the remote address and the service
+// class GUID, and it stays in the device tree while the link is down.
+std::vector<std::wstring> EnumerateBluetoothFilterInstances()
 {
-    stage = 0;
-    OS::Windows::Com::UniquePtr<IDeviceTopology> topology;
-    HRESULT result = endpoint.Activate(
-        topology.GetIID(), CLSCTX_ALL, nullptr,
-        reinterpret_cast<void **>(topology.ReleaseAndAddressOf()));
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
+    ULONG length{};
+    CONFIGRET result =
+        CM_Get_Device_ID_List_SizeW(&length, L"BTHENUM", CM_GETIDLIST_FILTER_ENUMERATOR);
+    if (result != CR_SUCCESS) {
+        LOG(Warn, "CM_Get_Device_ID_List_SizeW failed. CONFIGRET: {}", result);
+        return {};
+    }
+    if (length == 0) {
+        return {};
     }
 
-    stage = 1;
-    OS::Windows::Com::UniquePtr<IConnector> connector;
-    result = topology->GetConnector(0, connector.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
+    std::vector<wchar_t> buffer(length);
+    result = CM_Get_Device_ID_ListW(
+        L"BTHENUM", buffer.data(), length, CM_GETIDLIST_FILTER_ENUMERATOR);
+    if (result != CR_SUCCESS) {
+        LOG(Warn, "CM_Get_Device_ID_ListW failed. CONFIGRET: {}", result);
+        return {};
     }
 
-    stage = 2;
-    OS::Windows::Com::UniquePtr<IConnector> connectedConnector;
-    result = connector->GetConnectedTo(connectedConnector.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
+    std::vector<std::wstring> instances;
+    for (const wchar_t *cursor = buffer.data(); *cursor != L'\0';
+         cursor += std::wcslen(cursor) + 1)
+    {
+        instances.emplace_back(cursor);
     }
-
-    stage = 3;
-    OS::Windows::Com::UniquePtr<IPart> part;
-    result = connectedConnector->QueryInterface(
-        part.GetIID(), reinterpret_cast<void **>(part.ReleaseAndAddressOf()));
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
-    }
-
-    stage = 4;
-    OS::Windows::Com::UniquePtr<IDeviceTopology> connectedTopology;
-    result = part->GetTopologyObject(connectedTopology.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
-    }
-
-    stage = 5;
-    LPWSTR rawFilterId{};
-    result = connectedTopology->GetDeviceId(&rawFilterId);
-    if (FAILED(result) || rawFilterId == nullptr) {
-        error = result;
-        return std::nullopt;
-    }
-    ResolvedFilter resolved;
-    resolved.filterId = rawFilterId;
-    CoTaskMemFree(rawFilterId);
-
-    stage = 6;
-    OS::Windows::Com::UniquePtr<IMMDevice> adapter;
-    result = enumerator.GetDevice(resolved.filterId.c_str(), adapter.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        error = result;
-        return std::nullopt;
-    }
-
-    stage = 7;
-    result = adapter->Activate(
-        resolved.ksControl.GetIID(), CLSCTX_ALL, nullptr,
-        reinterpret_cast<void **>(resolved.ksControl.ReleaseAndAddressOf()));
-    if (FAILED(result) || !resolved.ksControl) {
-        error = result;
-        return std::nullopt;
-    }
-    return resolved;
-}
-
-// MMDEVAPI enumerates the audio endpoint itself, so the endpoint's own
-// enumerator name is not BTHENUM; the PnP parent is the Bluetooth audio
-// function. For A2DP the parent instance id actually is the BTHENUM filter
-// instance (and embeds the remote address), which resolves without a live
-// topology - the missing piece for a disconnected device. HFP hides the same
-// filter behind a BTHHFENUM audio function whose instance id carries no
-// address, so that profile still falls back to the endpoint topology walk.
-std::optional<std::wstring> ReadDeviceParent(IMMDevice &endpoint)
-{
-    OS::Windows::Com::UniquePtr<IPropertyStore> propertyStore;
-    HRESULT result = endpoint.OpenPropertyStore(STGM_READ, propertyStore.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        return std::nullopt;
-    }
-
-    PROPVARIANT parent;
-    PropVariantInit(&parent);
-    result = propertyStore->GetValue(kPkeyDeviceParent, &parent);
-    if (FAILED(result)) {
-        PropVariantClear(&parent);
-        return std::nullopt;
-    }
-
-    std::optional<std::wstring> parentId;
-    if (parent.vt == VT_LPWSTR && parent.pwszVal != nullptr) {
-        parentId = parent.pwszVal;
-    }
-    PropVariantClear(&parent);
-    return parentId;
-}
-
-// Opens IKsControl on a filter device by its PnP instance id. The pre-existing
-// reconnect path activates the same object with an id obtained from the
-// topology, so this accepts the adapter instance ids too.
-std::optional<ResolvedFilter> OpenFilter(
-    IMMDeviceEnumerator &enumerator, const std::wstring &filterId)
-{
-    ResolvedFilter resolved;
-    resolved.filterId = filterId;
-
-    OS::Windows::Com::UniquePtr<IMMDevice> adapter;
-    if (FAILED(enumerator.GetDevice(filterId.c_str(), adapter.ReleaseAndAddressOf()))) {
-        return std::nullopt;
-    }
-    const HRESULT result = adapter->Activate(
-        resolved.ksControl.GetIID(), CLSCTX_ALL, nullptr,
-        reinterpret_cast<void **>(resolved.ksControl.ReleaseAndAddressOf()));
-    if (FAILED(result) || !resolved.ksControl) {
-        return std::nullopt;
-    }
-    return resolved;
+    return instances;
 }
 
 // KSPROPERTY_TYPE_BASICSUPPORT probe for one one-shot id; the BtAudio driver
@@ -322,8 +213,8 @@ HRESULT SendOneShot(IKsControl &ksControl, ULONG propertyId)
         reinterpret_cast<PKSPROPERTY>(&property), sizeof(property), nullptr, 0, &returned);
 }
 
-// One endpoint row of the target device, resolved on the calling worker.
-struct AudioEndpointRow {
+// One audio-function filter row of the target device, resolved on the worker.
+struct FilterRow {
     Profile profile{Profile::Unclassified};
     DWORD state{};
     std::wstring filterId;
@@ -332,8 +223,8 @@ struct AudioEndpointRow {
     std::optional<bool> disconnectSupported;
 };
 
-struct EndpointCollection {
-    std::vector<AudioEndpointRow> rows;
+struct FilterCollection {
+    std::vector<FilterRow> rows;
     bool readable{};
 };
 
@@ -409,18 +300,16 @@ std::optional<bool> ReadJackConnection(IKsControl &ksControl, std::stop_token st
     return sawDescription ? std::optional<bool>{sawConnected} : std::nullopt;
 }
 
-EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::stop_token stopToken)
+FilterCollection CollectFilters(uint64_t address, bool probeKs, std::stop_token stopToken)
 {
-    EndpointCollection collection;
+    FilterCollection collection;
     collection.readable = true;
     const auto addressToken = AddressToken(address);
-    // This walk runs on every poll of a link attempt; log the generic causes of
+    // This runs on every poll of a link attempt; log the generic causes of
     // "unreadable" once per process so a user report can be diagnosed from the
     // log without flooding it.
-    static std::array<std::atomic<bool>, 8> loggedUnresolvedStage{};
     static std::atomic<bool> loggedIncompleteCapability{false};
-    static std::atomic<bool> loggedFilterActivation{false};
-    static std::atomic<bool> loggedHfpUnresolved{false};
+    static std::atomic<bool> loggedFilterOpen{false};
 
     auto enumerator = CreateDeviceEnumerator();
     if (!enumerator) {
@@ -428,135 +317,62 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
         return collection;
     }
 
-    OS::Windows::Com::UniquePtr<IMMDeviceCollection> endpoints;
-    HRESULT result =
-        enumerator->EnumAudioEndpoints(eAll, DEVICE_STATEMASK_ALL, endpoints.ReleaseAndAddressOf());
-    if (FAILED(result)) {
-        LOG(Warn, "EnumAudioEndpoints failed. HRESULT: {:#x}", result);
-        collection.readable = false;
-        return collection;
-    }
-
-    UINT count{};
-    if (FAILED(result = endpoints->GetCount(&count))) {
-        LOG(Warn, "IMMDeviceCollection::GetCount failed. HRESULT: {:#x}", result);
-        collection.readable = false;
-        return collection;
-    }
-
-    for (UINT i = 0; i < count; ++i) {
+    const auto instances = EnumerateBluetoothFilterInstances();
+    for (const auto &instance : instances) {
         if (stopToken.stop_requested()) {
             collection.readable = false;
             return collection;
         }
 
-        OS::Windows::Com::UniquePtr<IMMDevice> endpoint;
-        if (FAILED(result = endpoints->Item(i, endpoint.ReleaseAndAddressOf()))) {
-            LOG(Warn, "IMMDeviceCollection::Item({}) failed. HRESULT: {:#x}", i, result);
+        const auto instanceUpper = ToUpper(instance);
+        if (!FilterBelongsToAddress(instanceUpper, addressToken)) {
+            continue;
+        }
+        const auto profile = ClassifyFilter(instanceUpper);
+        if (profile == Profile::Unclassified) {
+            continue; // Never touch functions whose service we cannot name.
+        }
+
+        OS::Windows::Com::UniquePtr<IMMDevice> device;
+        HRESULT result = enumerator->GetDevice(instance.c_str(), device.ReleaseAndAddressOf());
+        if (FAILED(result)) {
+            if (!loggedFilterOpen.exchange(true)) {
+                LOG(Warn, "BtAudio filter open failed. HRESULT: {:#x}", result);
+            }
             collection.readable = false;
             continue;
         }
 
         DWORD state{};
-        if (FAILED(result = endpoint->GetState(&state))) {
-            LOG(Warn, "IMMDevice::GetState({}) failed. HRESULT: {:#x}", i, result);
+        if (FAILED(result = device->GetState(&state))) {
+            if (!loggedFilterOpen.exchange(true)) {
+                LOG(Warn, "BtAudio filter state read failed. HRESULT: {:#x}", result);
+            }
             collection.readable = false;
             continue;
         }
 
-        // Classify and resolve the owning filter. A readable parent gates
-        // non-Bluetooth endpoints out; an unreadable one keeps the strict path.
-        const auto parent = ReadDeviceParent(*endpoint.operator->());
-        const auto parentUpper = parent.has_value() ? ToUpper(*parent) : std::wstring{};
-        const bool bluetoothParent =
-            parent.has_value() && IsBluetoothAudioEndpointParent(parentUpper);
-        if (parent.has_value() && !bluetoothParent) {
-            continue;
-        }
-        const bool a2dpParent = bluetoothParent && parentUpper.rfind(L"BTHENUM\\", 0) == 0;
-        const bool hfpParent = bluetoothParent && !a2dpParent;
-        if (a2dpParent && !FilterBelongsToAddress(parentUpper, addressToken)) {
+        OS::Windows::Com::UniquePtr<IKsControl> ksControl;
+        if (FAILED(result = device->Activate(
+                ksControl.GetIID(), CLSCTX_ALL, nullptr,
+                reinterpret_cast<void **>(ksControl.ReleaseAndAddressOf()))) ||
+            !ksControl)
+        {
+            if (!loggedFilterOpen.exchange(true)) {
+                LOG(Warn, "BtAudio filter activation failed. HRESULT: {:#x}", result);
+            }
+            collection.readable = false;
             continue;
         }
 
-        std::optional<ResolvedFilter> resolved;
-        if (a2dpParent) {
-            // The parent instance is the BTHENUM filter itself and stays
-            // enumerable while the device is disconnected; the endpoint
-            // topology does not (GetConnectedTo fails with E_NOTFOUND).
-            resolved = OpenFilter(*enumerator.operator->(), *parent);
-            if (!resolved.has_value()) {
-                // Fall back to the topology walk in case this driver stack
-                // only resolves adapter ids through the endpoint topology.
-                int stage = -1;
-                HRESULT stageError = S_OK;
-                resolved = ResolveFilter(
-                    *enumerator.operator->(), *endpoint.operator->(), stage, stageError);
-                if (!resolved.has_value() ||
-                    !FilterBelongsToAddress(ToUpper(resolved->filterId), addressToken))
-                {
-                    if (!loggedFilterActivation.exchange(true)) {
-                        LOG(Warn,
-                            "BtAudio filter activation failed; link state reads as unreadable");
-                    }
-                    collection.readable = false;
-                    continue;
-                }
-            }
-        }
-        else {
-            int stage = -1;
-            HRESULT stageError = S_OK;
-            resolved = ResolveFilter(
-                *enumerator.operator->(), *endpoint.operator->(), stage, stageError);
-            if (!resolved.has_value()) {
-                // An HFP audio function hides its BTHENUM filter behind the
-                // endpoint topology, which has no connected object while the
-                // link is down (E_NOTFOUND) even though the endpoint may still
-                // report ACTIVE - and its parent id carries no address to fall
-                // back on. Skipping it cannot hide a mistake on the target:
-                // reconnect is driven from A2DP, and what HFP state we cannot
-                // read simply stays absent from the plan.
-                if (hfpParent) {
-                    if (!loggedHfpUnresolved.exchange(true)) {
-                        LOG(Info,
-                            "HFP filter unresolved (stage {}, HRESULT {:#x}); skipping this "
-                            "profile for the attempt",
-                            stage, stageError);
-                    }
-                    continue;
-                }
-                // Without the filter id we cannot know whether this endpoint
-                // belongs to the target. Skipping it could turn a failed query
-                // into false Absent/Disconnected evidence.
-                if (stage >= 0 && static_cast<size_t>(stage) < loggedUnresolvedStage.size() &&
-                    !loggedUnresolvedStage[static_cast<size_t>(stage)].exchange(true))
-                {
-                    LOG(Warn,
-                        "Bluetooth endpoint topology unresolved at stage {} (HRESULT {:#x}); "
-                        "link state reads as unreadable",
-                        stage, stageError);
-                }
-                collection.readable = false;
-                continue;
-            }
-            if (!FilterBelongsToAddress(ToUpper(resolved->filterId), addressToken)) {
-                continue;
-            }
-        }
-        const auto filterIdUpper = ToUpper(resolved->filterId);
-
-        AudioEndpointRow row;
-        row.profile = ClassifyFilter(filterIdUpper);
+        FilterRow row;
+        row.profile = profile;
         row.state = state;
-        row.filterId = std::move(resolved->filterId);
-        if (row.profile == Profile::Unclassified) {
-            continue; // Never touch endpoints whose profile we cannot name.
-        }
+        row.filterId = instance;
         if (probeKs) {
-            auto *ksControl = resolved->ksControl.operator->();
-            row.reconnectSupported = SupportsOneShot(*ksControl, kOneShotReconnectId);
-            row.disconnectSupported = SupportsOneShot(*ksControl, kOneShotDisconnectId);
+            auto *control = ksControl.operator->();
+            row.reconnectSupported = SupportsOneShot(*control, kOneShotReconnectId);
+            row.disconnectSupported = SupportsOneShot(*control, kOneShotDisconnectId);
             if ((!row.reconnectSupported.has_value() || !row.disconnectSupported.has_value()) &&
                 !loggedIncompleteCapability.exchange(true))
             {
@@ -569,7 +385,7 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
                     row.reconnectSupported.has_value(), row.disconnectSupported.has_value());
             }
             if (state == DEVICE_STATE_ACTIVE) {
-                row.profileConnected = ReadJackConnection(*ksControl, stopToken);
+                row.profileConnected = ReadJackConnection(*control, stopToken);
             }
             else if (state == DEVICE_STATE_UNPLUGGED || state == DEVICE_STATE_NOTPRESENT) {
                 row.profileConnected = false;
@@ -582,7 +398,7 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
 }
 
 void AggregateProfile(
-    const std::vector<AudioEndpointRow> &rows, Profile profile, ServiceStatus &statusOut)
+    const std::vector<FilterRow> &rows, Profile profile, ServiceStatus &statusOut)
 {
     std::vector<EndpointEvidence> evidence;
     for (const auto &row : rows) {
@@ -706,11 +522,11 @@ public:
             return state;
         }
 
-        const auto endpoints = CollectDeviceEndpoints(address, true, stopToken);
+        const auto filters = CollectFilters(address, true, stopToken);
         if (stopToken.stop_requested()) {
             return std::nullopt;
         }
-        if (!endpoints.readable) {
+        if (!filters.readable) {
             return std::nullopt;
         }
 
@@ -718,8 +534,8 @@ public:
         state.deviceKnown = link.known;
         state.linkReadable = link.readable;
         state.linkConnected = link.connected;
-        AggregateProfile(endpoints.rows, Profile::A2DP, state.a2dp);
-        AggregateProfile(endpoints.rows, Profile::HFP, state.hfp);
+        AggregateProfile(filters.rows, Profile::A2DP, state.a2dp);
+        AggregateProfile(filters.rows, Profile::HFP, state.hfp);
         return state;
     }
 
@@ -735,14 +551,14 @@ public:
         ScopedComApartment apartment;
 
         // Resolve everything before the first state-changing request, then
-        // send one request per driver filter. A rejection on some endpoints
+        // send one request per driver filter. A rejection on some filters
         // still counts as submitted when another filter accepted: the polling
         // read-back, not this return code, decides the final outcome.
-        const auto endpoints = CollectDeviceEndpoints(address, true, stopToken);
+        const auto filters = CollectFilters(address, true, stopToken);
         if (stopToken.stop_requested()) {
             return Failure::Cancelled;
         }
-        if (!endpoints.readable) {
+        if (!filters.readable) {
             return Failure::Unreadable;
         }
         auto enumerator = CreateDeviceEnumerator();
@@ -753,7 +569,7 @@ public:
         int sent{};
         int rejected{};
         std::set<std::wstring> done;
-        for (const auto &row : endpoints.rows) {
+        for (const auto &row : filters.rows) {
             if (stopToken.stop_requested()) {
                 return Failure::Cancelled;
             }
@@ -765,7 +581,7 @@ public:
             if (!wantConnect && !wantDisconnect) {
                 continue;
             }
-            // Never enable user-disabled endpoints. UNPLUGGED and NOTPRESENT
+            // Never enable user-disabled functions. UNPLUGGED and NOTPRESENT
             // are valid reconnect targets (notably HFP), while ACTIVE is only
             // skipped when driver evidence proves the profile already up.
             if (row.state != DEVICE_STATE_ACTIVE && row.state != DEVICE_STATE_UNPLUGGED &&
