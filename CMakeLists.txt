@@ -548,9 +548,9 @@ target_link_libraries(
 
 if (WIN32)
     # Bthprops: bthprops.cpl imports for the explicit link control read-back
-    # (BluetoothGetDeviceInfo, blueprint 2.8). Cfgmgr32: enumerates the paired
-    # BTHENUM audio function devnodes while the link is down.
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Bthprops Cfgmgr32)
+    # (BluetoothGetDeviceInfo, blueprint 2.8). Ksuser: the BtAudio one-shot
+    # property set is reached through the audio driver's KS filter.
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Bthprops)
 endif()
 
 target_link_libraries(

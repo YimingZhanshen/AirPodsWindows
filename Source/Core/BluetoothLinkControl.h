@@ -76,10 +76,11 @@ enum class ServiceStatus : uint8_t {
     Connected,    // validated driver evidence proves the profile link is up
 };
 
-// One endpoint's contribution to profile state. MMDevice ACTIVE alone is not
-// connection proof: `connected` comes from jack/pin driver evidence, or from an
-// explicitly unplugged/absent endpoint. `controllable` means the filter exposed
-// at least one BtAudio one-shot operation.
+// One filter's contribution to profile state. `connected` is the endpoint state
+// Windows itself presents for the Bluetooth link: ACTIVE only while the link is
+// up, UNPLUGGED while the paired device is disconnected (the filter device
+// stays ACTIVE in both states, so it is not consulted). `controllable` means
+// the filter exposed at least one BtAudio one-shot operation.
 struct EndpointEvidence {
     bool present{};
     bool controllable{};

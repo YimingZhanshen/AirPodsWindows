@@ -28,16 +28,17 @@
 
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
-#include <cfgmgr32.h>
 #include <devicetopology.h> // IKsControl; the SDK defines it here, not in ksproxy.h
+#include <Functiondiscoverykeys_devpkey.h>
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
+#include <propvarutil.h>
 
 #include <atomic>
 #include <cstddef>
-#include <cstring>
-#include <cwchar>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -153,40 +154,40 @@ OS::Windows::Com::UniquePtr<IMMDeviceEnumerator> CreateDeviceEnumerator()
     return enumerator;
 }
 
-// The audio endpoint topology only exists while the link is up; a paired but
-// disconnected headset detaches it (GetConnectedTo returns E_NOTFOUND), and an
-// endpoint's own IMMDevice property store exposes interface properties only -
-// not the parent devnode id. Enumerate the classic audio function devnodes
-// instead: every BTHENUM instance id embeds the remote address and the service
-// class GUID, and it stays in the device tree while the link is down.
-std::vector<std::wstring> EnumerateBluetoothFilterInstances()
+// Bluetooth audio endpoints resolve through IConnector::GetDeviceIdConnectedTo
+// to the audio driver's KS filter, whose device id has the MMDevice-accepted
+// "{2}.\\?\bthenum..." / "{2}.\\?\bthhfenum..." shape. This holds for
+// UNPLUGGED (paired, link down) endpoints too - verified on Windows 11 with a
+// disconnected headset - which is what makes the one-shot reachable offline.
+bool IsBluetoothAudioFilterId(const std::wstring &filterIdUpper)
 {
-    ULONG length{};
-    CONFIGRET result =
-        CM_Get_Device_ID_List_SizeW(&length, L"BTHENUM", CM_GETIDLIST_FILTER_ENUMERATOR);
-    if (result != CR_SUCCESS) {
-        LOG(Warn, "CM_Get_Device_ID_List_SizeW failed. CONFIGRET: {}", result);
-        return {};
-    }
-    if (length == 0) {
-        return {};
-    }
+    return filterIdUpper.rfind(L"{2}.\\\\?\\BTH", 0) == 0;
+}
 
-    std::vector<wchar_t> buffer(length);
-    result = CM_Get_Device_ID_ListW(
-        L"BTHENUM", buffer.data(), length, CM_GETIDLIST_FILTER_ENUMERATOR);
-    if (result != CR_SUCCESS) {
-        LOG(Warn, "CM_Get_Device_ID_ListW failed. CONFIGRET: {}", result);
-        return {};
-    }
-
-    std::vector<std::wstring> instances;
-    for (const wchar_t *cursor = buffer.data(); *cursor != L'\0';
-         cursor += std::wcslen(cursor) + 1)
+// PKEY_Device_ContainerId groups every audio function of one device; the A2DP
+// filter id embeds the remote address while the hands-free one does not, so the
+// container is how the HFP companion endpoint is tied to the bound device.
+std::wstring ReadContainerId(IMMDevice *device)
+{
+    OS::Windows::Com::UniquePtr<IPropertyStore> store;
+    if (device == nullptr ||
+        FAILED(device->OpenPropertyStore(STGM_READ, store.ReleaseAndAddressOf())) || !store)
     {
-        instances.emplace_back(cursor);
+        return {};
     }
-    return instances;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    std::wstring id;
+    if (SUCCEEDED(store->GetValue(PKEY_Device_ContainerId, &value)) && value.vt == VT_CLSID &&
+        value.puuid != nullptr)
+    {
+        wchar_t buffer[64]{};
+        if (StringFromGUID2(*value.puuid, buffer, static_cast<int>(std::size(buffer))) > 0) {
+            id = ToUpper(buffer);
+        }
+    }
+    PropVariantClear(&value);
+    return id;
 }
 
 // KSPROPERTY_TYPE_BASICSUPPORT probe for one one-shot id; the BtAudio driver
@@ -229,78 +230,6 @@ struct FilterCollection {
     bool readable{};
 };
 
-// KSPROPERTY_JACK_DESCRIPTION is pin-wise. Query every bridge pin and accept a
-// connected jack only when the returned KSMULTIPLE_ITEM/KSJACK_DESCRIPTION
-// buffer is structurally valid. Unsupported or malformed driver evidence stays
-// unknown; MMDevice ACTIVE is never promoted to profile proof.
-std::optional<bool> ReadJackConnection(IKsControl &ksControl, std::stop_token stopToken)
-{
-    KSP_PIN pinCountProperty{
-        KSPROPSETID_Pin, KSPROPERTY_PIN_CTYPES, KSPROPERTY_TYPE_GET, 0,
-        KSPROPERTY_PIN_FLAGS_ATTRIBUTE_RANGE_AWARE};
-    ULONG pinCount{};
-    ULONG returned{};
-    HRESULT result = ksControl.KsProperty(
-        reinterpret_cast<PKSPROPERTY>(&pinCountProperty), sizeof(pinCountProperty), &pinCount,
-        sizeof(pinCount), &returned);
-    if (FAILED(result) || returned < sizeof(pinCount) || pinCount == 0) {
-        return std::nullopt;
-    }
-
-    bool sawConnected = false;
-    bool sawDescription = false;
-    for (ULONG pinId = 0; pinId < pinCount; ++pinId) {
-        if (stopToken.stop_requested()) {
-            return std::nullopt;
-        }
-        KSP_PIN request{
-            KSPROPSETID_Jack, KSPROPERTY_JACK_DESCRIPTION, KSPROPERTY_TYPE_GET, pinId,
-            KSPROPERTY_PIN_FLAGS_ATTRIBUTE_RANGE_AWARE};
-        KSMULTIPLE_ITEM header{};
-        returned = 0;
-        result = ksControl.KsProperty(
-            reinterpret_cast<PKSPROPERTY>(&request), sizeof(request), &header, sizeof(header),
-            &returned);
-        // Variable-length KS properties report ERROR_MORE_DATA when the first
-        // pass supplies only the KSMULTIPLE_ITEM header. The returned byte
-        // count, not S_OK alone, validates that sizing pass.
-        if (returned < sizeof(header) ||
-            !(SUCCEEDED(result) || result == HRESULT_FROM_WIN32(ERROR_MORE_DATA)))
-        {
-            continue;
-        }
-        if (header.Count == 0) {
-            continue;
-        }
-        const auto descriptionSize = static_cast<size_t>(header.Count) * sizeof(KSJACK_DESCRIPTION);
-        if (header.Size < sizeof(header) || header.Size - sizeof(header) < descriptionSize ||
-            descriptionSize > 64 * 1024)
-        {
-            continue;
-        }
-
-        const auto bufferSize = static_cast<size_t>(header.Size);
-        std::vector<std::max_align_t> storage(
-            (bufferSize + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
-        auto *buffer = reinterpret_cast<std::byte *>(storage.data());
-        std::memcpy(buffer, &header, sizeof(header));
-        returned = 0;
-        result = ksControl.KsProperty(
-            reinterpret_cast<PKSPROPERTY>(&request), sizeof(request), buffer,
-            static_cast<ULONG>(bufferSize), &returned);
-        if (FAILED(result) || returned < bufferSize) {
-            continue;
-        }
-        const auto *descriptions =
-            reinterpret_cast<const KSJACK_DESCRIPTION *>(buffer + sizeof(KSMULTIPLE_ITEM));
-        sawDescription = true;
-        for (ULONG i = 0; i < header.Count; ++i) {
-            sawConnected = sawConnected || descriptions[i].IsConnected != FALSE;
-        }
-    }
-    return sawDescription ? std::optional<bool>{sawConnected} : std::nullopt;
-}
-
 FilterCollection CollectFilters(uint64_t address, bool probeKs, std::stop_token stopToken)
 {
     FilterCollection collection;
@@ -311,6 +240,7 @@ FilterCollection CollectFilters(uint64_t address, bool probeKs, std::stop_token 
     // log without flooding it.
     static std::atomic<bool> loggedIncompleteCapability{false};
     static std::atomic<bool> loggedFilterOpen{false};
+    static std::atomic<bool> loggedEndpointEnumeration{false};
 
     auto enumerator = CreateDeviceEnumerator();
     if (!enumerator) {
@@ -318,59 +248,145 @@ FilterCollection CollectFilters(uint64_t address, bool probeKs, std::stop_token 
         return collection;
     }
 
-    const auto instances = EnumerateBluetoothFilterInstances();
-    for (const auto &instance : instances) {
+    // Enumerate paired endpoints in both live states: ACTIVE while the link is
+    // up, UNPLUGGED while the paired device is disconnected. The topology
+    // connector still resolves to the audio driver's filter in both states.
+    OS::Windows::Com::UniquePtr<IMMDeviceCollection> endpoints;
+    HRESULT result = enumerator->EnumAudioEndpoints(
+        eAll, DEVICE_STATE_ACTIVE | DEVICE_STATE_UNPLUGGED, endpoints.ReleaseAndAddressOf());
+    UINT endpointCount{};
+    if (FAILED(result) || !endpoints || FAILED(result = endpoints->GetCount(&endpointCount))) {
+        if (!loggedEndpointEnumeration.exchange(true)) {
+            LOG(Warn, "Audio endpoint enumeration failed. HRESULT: {:#x}", result);
+        }
+        collection.readable = false;
+        return collection;
+    }
+
+    struct FilterCandidate {
+        std::wstring filterId;
+        std::wstring containerId;
+        Profile profile;
+        bool endpointActive;
+        bool addressMatched;
+    };
+    std::vector<FilterCandidate> candidates;
+    for (UINT index = 0; index < endpointCount; ++index) {
+        if (stopToken.stop_requested()) {
+            collection.readable = false;
+            return collection;
+        }
+        OS::Windows::Com::UniquePtr<IMMDevice> endpoint;
+        if (FAILED(endpoints->Item(index, endpoint.ReleaseAndAddressOf())) || !endpoint) {
+            continue;
+        }
+        DWORD endpointState{};
+        if (FAILED(endpoint->GetState(&endpointState))) {
+            continue;
+        }
+        auto containerId = ReadContainerId(endpoint.operator->());
+
+        OS::Windows::Com::UniquePtr<IDeviceTopology> topology;
+        if (FAILED(endpoint->Activate(
+                topology.GetIID(), CLSCTX_ALL, nullptr,
+                reinterpret_cast<void **>(topology.ReleaseAndAddressOf()))) ||
+            !topology)
+        {
+            continue;
+        }
+        UINT connectorCount{};
+        if (FAILED(topology->GetConnectorCount(&connectorCount))) {
+            continue;
+        }
+        for (UINT connectorIndex = 0; connectorIndex < connectorCount; ++connectorIndex) {
+            OS::Windows::Com::UniquePtr<IConnector> connector;
+            if (FAILED(topology->GetConnector(connectorIndex, connector.ReleaseAndAddressOf())) ||
+                !connector)
+            {
+                continue;
+            }
+            LPWSTR rawId{};
+            if (FAILED(connector->GetDeviceIdConnectedTo(&rawId)) || rawId == nullptr) {
+                continue;
+            }
+            std::wstring filterId{rawId};
+            CoTaskMemFree(rawId);
+            const auto filterIdUpper = ToUpper(filterId);
+            if (!IsBluetoothAudioFilterId(filterIdUpper)) {
+                continue;
+            }
+            const auto profile = ClassifyFilter(filterIdUpper);
+            if (profile == Profile::Unclassified) {
+                continue; // Never touch functions whose service we cannot name.
+            }
+            candidates.push_back({
+                std::move(filterId), containerId, profile,
+                endpointState == DEVICE_STATE_ACTIVE,
+                FilterBelongsToAddress(filterIdUpper, addressToken)});
+        }
+    }
+
+    // The A2DP filter id embeds the remote address; every other function of the
+    // same device (hands-free in particular) shares its container id instead.
+    std::set<std::wstring> boundContainers;
+    for (const auto &candidate : candidates) {
+        if (candidate.addressMatched && !candidate.containerId.empty()) {
+            boundContainers.insert(candidate.containerId);
+        }
+    }
+
+    struct MergedRow {
+        Profile profile{Profile::Unclassified};
+        std::wstring filterId;
+        bool endpointActive{};
+    };
+    std::map<std::wstring, MergedRow> mergedRows;
+    for (auto &candidate : candidates) {
+        const bool bound = candidate.addressMatched ||
+                           (!candidate.containerId.empty() &&
+                            boundContainers.find(candidate.containerId) != boundContainers.end());
+        if (!bound) {
+            continue;
+        }
+        auto &merged = mergedRows[ToUpper(candidate.filterId)];
+        merged.profile = candidate.profile;
+        merged.filterId = std::move(candidate.filterId);
+        merged.endpointActive = merged.endpointActive || candidate.endpointActive;
+    }
+
+    for (auto &entry : mergedRows) {
+        auto &merged = entry.second;
         if (stopToken.stop_requested()) {
             collection.readable = false;
             return collection;
         }
 
-        const auto instanceUpper = ToUpper(instance);
-        if (!FilterBelongsToAddress(instanceUpper, addressToken)) {
-            continue;
-        }
-        const auto profile = ClassifyFilter(instanceUpper);
-        if (profile == Profile::Unclassified) {
-            continue; // Never touch functions whose service we cannot name.
-        }
-
-        OS::Windows::Com::UniquePtr<IMMDevice> device;
-        HRESULT result = enumerator->GetDevice(instance.c_str(), device.ReleaseAndAddressOf());
-        if (FAILED(result)) {
-            if (!loggedFilterOpen.exchange(true)) {
-                LOG(Warn, "BtAudio filter open failed. HRESULT: {:#x}", result);
-            }
-            collection.readable = false;
-            continue;
-        }
-
-        DWORD state{};
-        if (FAILED(result = device->GetState(&state))) {
-            if (!loggedFilterOpen.exchange(true)) {
-                LOG(Warn, "BtAudio filter state read failed. HRESULT: {:#x}", result);
-            }
-            collection.readable = false;
-            continue;
-        }
-
-        OS::Windows::Com::UniquePtr<IKsControl> ksControl;
-        if (FAILED(result = device->Activate(
-                ksControl.GetIID(), CLSCTX_ALL, nullptr,
-                reinterpret_cast<void **>(ksControl.ReleaseAndAddressOf()))) ||
-            !ksControl)
-        {
-            if (!loggedFilterOpen.exchange(true)) {
-                LOG(Warn, "BtAudio filter activation failed. HRESULT: {:#x}", result);
-            }
-            collection.readable = false;
-            continue;
-        }
-
+        // Endpoint state is the link truth Windows itself presents: ACTIVE only
+        // while the Bluetooth audio link is up, UNPLUGGED for a paired device
+        // whose link is down. The filter device state is not used - it stays
+        // ACTIVE even while the link is down.
         FilterRow row;
-        row.profile = profile;
-        row.state = state;
-        row.filterId = instance;
+        row.profile = merged.profile;
+        row.filterId = merged.filterId;
+        row.state = merged.endpointActive ? DEVICE_STATE_ACTIVE : DEVICE_STATE_UNPLUGGED;
+        row.profileConnected = merged.endpointActive;
         if (probeKs) {
+            OS::Windows::Com::UniquePtr<IMMDevice> filter;
+            HRESULT open =
+                enumerator->GetDevice(merged.filterId.c_str(), filter.ReleaseAndAddressOf());
+            OS::Windows::Com::UniquePtr<IKsControl> ksControl;
+            if (SUCCEEDED(open) && filter) {
+                open = filter->Activate(
+                    ksControl.GetIID(), CLSCTX_ALL, nullptr,
+                    reinterpret_cast<void **>(ksControl.ReleaseAndAddressOf()));
+            }
+            if (FAILED(open) || !ksControl) {
+                if (!loggedFilterOpen.exchange(true)) {
+                    LOG(Warn, "BtAudio filter open failed. HRESULT: {:#x}", open);
+                }
+                collection.readable = false;
+                continue;
+            }
             auto *control = ksControl.operator->();
             row.reconnectSupported = SupportsOneShot(*control, kOneShotReconnectId);
             row.disconnectSupported = SupportsOneShot(*control, kOneShotDisconnectId);
@@ -384,12 +400,6 @@ FilterCollection CollectFilters(uint64_t address, bool probeKs, std::stop_token 
                     "BtAudio one-shot capability query incomplete (reconnect known: {}, "
                     "disconnect known: {}); relying on the request result",
                     row.reconnectSupported.has_value(), row.disconnectSupported.has_value());
-            }
-            if (state == DEVICE_STATE_ACTIVE) {
-                row.profileConnected = ReadJackConnection(*control, stopToken);
-            }
-            else if (state == DEVICE_STATE_UNPLUGGED || state == DEVICE_STATE_NOTPRESENT) {
-                row.profileConnected = false;
             }
         }
         collection.rows.push_back(std::move(row));
