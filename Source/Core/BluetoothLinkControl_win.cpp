@@ -244,14 +244,14 @@ std::optional<ResolvedFilter> ResolveFilter(
     return resolved;
 }
 
-// Classifies an endpoint by its PnP parent devnode. MMDEVAPI enumerates the
-// audio endpoint itself, so the endpoint's own enumerator name is not BTHENUM;
-// the parent is the BTHENUM (A2DP) or BTHHFENUM (HFP) audio function. Skipping
-// non-Bluetooth endpoints (speakers, HDMI, USB) here keeps their topology walk,
-// which has no BtAudio KS control, from turning every link read into
-// Unreadable. Returns nullopt when the parent cannot be read; those still take
-// the strict topology path.
-std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
+// MMDEVAPI enumerates the audio endpoint itself, so the endpoint's own
+// enumerator name is not BTHENUM; the PnP parent is the Bluetooth audio
+// function. For A2DP the parent instance id actually is the BTHENUM filter
+// instance (and embeds the remote address), which resolves without a live
+// topology - the missing piece for a disconnected device. HFP hides the same
+// filter behind a BTHHFENUM audio function whose instance id carries no
+// address, so that profile still falls back to the endpoint topology walk.
+std::optional<std::wstring> ReadDeviceParent(IMMDevice &endpoint)
 {
     OS::Windows::Com::UniquePtr<IPropertyStore> propertyStore;
     HRESULT result = endpoint.OpenPropertyStore(STGM_READ, propertyStore.ReleaseAndAddressOf());
@@ -267,12 +267,34 @@ std::optional<bool> IsBluetoothAudioEndpoint(IMMDevice &endpoint)
         return std::nullopt;
     }
 
-    std::optional<bool> isBluetooth;
+    std::optional<std::wstring> parentId;
     if (parent.vt == VT_LPWSTR && parent.pwszVal != nullptr) {
-        isBluetooth = IsBluetoothAudioEndpointParent(parent.pwszVal);
+        parentId = parent.pwszVal;
     }
     PropVariantClear(&parent);
-    return isBluetooth;
+    return parentId;
+}
+
+// Opens IKsControl on a filter device by its PnP instance id. The pre-existing
+// reconnect path activates the same object with an id obtained from the
+// topology, so this accepts the adapter instance ids too.
+std::optional<ResolvedFilter> OpenFilter(
+    IMMDeviceEnumerator &enumerator, const std::wstring &filterId)
+{
+    ResolvedFilter resolved;
+    resolved.filterId = filterId;
+
+    OS::Windows::Com::UniquePtr<IMMDevice> adapter;
+    if (FAILED(enumerator.GetDevice(filterId.c_str(), adapter.ReleaseAndAddressOf()))) {
+        return std::nullopt;
+    }
+    const HRESULT result = adapter->Activate(
+        resolved.ksControl.GetIID(), CLSCTX_ALL, nullptr,
+        reinterpret_cast<void **>(resolved.ksControl.ReleaseAndAddressOf()));
+    if (FAILED(result) || !resolved.ksControl) {
+        return std::nullopt;
+    }
+    return resolved;
 }
 
 // KSPROPERTY_TYPE_BASICSUPPORT probe for one one-shot id; the BtAudio driver
@@ -308,7 +330,6 @@ struct AudioEndpointRow {
     std::optional<bool> profileConnected;
     std::optional<bool> reconnectSupported;
     std::optional<bool> disconnectSupported;
-    bool readable{true};
 };
 
 struct EndpointCollection {
@@ -398,6 +419,7 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
     // log without flooding it.
     static std::array<std::atomic<bool>, 8> loggedUnresolvedStage{};
     static std::atomic<bool> loggedIncompleteCapability{false};
+    static std::atomic<bool> loggedFilterActivation{false};
 
     auto enumerator = CreateDeviceEnumerator();
     if (!enumerator) {
@@ -441,35 +463,77 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             continue;
         }
 
-        if (const auto isBluetooth = IsBluetoothAudioEndpoint(*endpoint.operator->());
-            isBluetooth.has_value() && !*isBluetooth)
-        {
+        // Classify and resolve the owning filter. A readable parent gates
+        // non-Bluetooth endpoints out; an unreadable one keeps the strict path.
+        const auto parent = ReadDeviceParent(*endpoint.operator->());
+        const auto parentUpper = parent.has_value() ? ToUpper(*parent) : std::wstring{};
+        const bool bluetoothParent =
+            parent.has_value() && IsBluetoothAudioEndpointParent(parentUpper);
+        if (parent.has_value() && !bluetoothParent) {
+            continue;
+        }
+        const bool a2dpParent = bluetoothParent && parentUpper.rfind(L"BTHENUM\\", 0) == 0;
+        const bool hfpParent = bluetoothParent && !a2dpParent;
+        if (a2dpParent && !FilterBelongsToAddress(parentUpper, addressToken)) {
             continue;
         }
 
-        int stage = -1;
-        HRESULT stageError = S_OK;
-        auto resolved =
-            ResolveFilter(*enumerator.operator->(), *endpoint.operator->(), stage, stageError);
-        if (!resolved.has_value()) {
-            // Without the filter id we cannot know whether this endpoint
-            // belongs to the target. Skipping it could turn a failed query
-            // into false Absent/Disconnected evidence.
-            if (stage >= 0 && static_cast<size_t>(stage) < loggedUnresolvedStage.size() &&
-                !loggedUnresolvedStage[static_cast<size_t>(stage)].exchange(true))
-            {
-                LOG(Warn,
-                    "Bluetooth endpoint topology unresolved at stage {} (HRESULT {:#x}); link "
-                    "state reads as unreadable",
-                    stage, stageError);
+        std::optional<ResolvedFilter> resolved;
+        if (a2dpParent) {
+            // The parent instance is the BTHENUM filter itself and stays
+            // enumerable while the device is disconnected; the endpoint
+            // topology does not (GetConnectedTo fails with E_NOTFOUND).
+            resolved = OpenFilter(*enumerator.operator->(), *parent);
+            if (!resolved.has_value()) {
+                // Fall back to the topology walk in case this driver stack
+                // only resolves adapter ids through the endpoint topology.
+                int stage = -1;
+                HRESULT stageError = S_OK;
+                resolved = ResolveFilter(
+                    *enumerator.operator->(), *endpoint.operator->(), stage, stageError);
+                if (!resolved.has_value() ||
+                    !FilterBelongsToAddress(ToUpper(resolved->filterId), addressToken))
+                {
+                    if (!loggedFilterActivation.exchange(true)) {
+                        LOG(Warn,
+                            "BtAudio filter activation failed; link state reads as unreadable");
+                    }
+                    collection.readable = false;
+                    continue;
+                }
             }
-            collection.readable = false;
-            continue;
+        }
+        else {
+            int stage = -1;
+            HRESULT stageError = S_OK;
+            resolved = ResolveFilter(
+                *enumerator.operator->(), *endpoint.operator->(), stage, stageError);
+            if (!resolved.has_value()) {
+                // A disconnected HFP audio function has a detached topology
+                // and a parent id without an address, so it cannot be
+                // targeted; the A2DP filter covers reconnect.
+                if (hfpParent && state != DEVICE_STATE_ACTIVE) {
+                    continue;
+                }
+                // Without the filter id we cannot know whether this endpoint
+                // belongs to the target. Skipping it could turn a failed query
+                // into false Absent/Disconnected evidence.
+                if (stage >= 0 && static_cast<size_t>(stage) < loggedUnresolvedStage.size() &&
+                    !loggedUnresolvedStage[static_cast<size_t>(stage)].exchange(true))
+                {
+                    LOG(Warn,
+                        "Bluetooth endpoint topology unresolved at stage {} (HRESULT {:#x}); "
+                        "link state reads as unreadable",
+                        stage, stageError);
+                }
+                collection.readable = false;
+                continue;
+            }
+            if (!FilterBelongsToAddress(ToUpper(resolved->filterId), addressToken)) {
+                continue;
+            }
         }
         const auto filterIdUpper = ToUpper(resolved->filterId);
-        if (!FilterBelongsToAddress(filterIdUpper, addressToken)) {
-            continue;
-        }
 
         AudioEndpointRow row;
         row.profile = ClassifyFilter(filterIdUpper);
@@ -482,12 +546,15 @@ EndpointCollection CollectDeviceEndpoints(uint64_t address, bool probeKs, std::s
             auto *ksControl = resolved->ksControl.operator->();
             row.reconnectSupported = SupportsOneShot(*ksControl, kOneShotReconnectId);
             row.disconnectSupported = SupportsOneShot(*ksControl, kOneShotDisconnectId);
-            row.readable =
-                row.reconnectSupported.has_value() && row.disconnectSupported.has_value();
-            if (!row.readable && !loggedIncompleteCapability.exchange(true)) {
-                LOG(Warn,
+            if ((!row.reconnectSupported.has_value() || !row.disconnectSupported.has_value()) &&
+                !loggedIncompleteCapability.exchange(true))
+            {
+                // Drivers do not reliably answer BASICSUPPORT for the one-shot
+                // properties; an unknown answer must not read as "unreadable".
+                // The request itself is the authoritative test.
+                LOG(Info,
                     "BtAudio one-shot capability query incomplete (reconnect known: {}, "
-                    "disconnect known: {}); link state reads as unreadable",
+                    "disconnect known: {}); relying on the request result",
                     row.reconnectSupported.has_value(), row.disconnectSupported.has_value());
             }
             if (state == DEVICE_STATE_ACTIVE) {
@@ -514,9 +581,14 @@ void AggregateProfile(
         const bool available = row.state == DEVICE_STATE_ACTIVE ||
                                row.state == DEVICE_STATE_UNPLUGGED ||
                                row.state == DEVICE_STATE_NOTPRESENT;
-        const bool controllable = row.reconnectSupported == std::optional<bool>{true} ||
-                                  row.disconnectSupported == std::optional<bool>{true};
-        evidence.push_back({true, controllable, row.profileConnected, available, row.readable});
+        // Unknown capability (no BASICSUPPORT answer) stays controllable: the
+        // request itself decides, and only an explicit "unsupported" refuses.
+        const auto notRefused = [](std::optional<bool> supported) {
+            return supported != std::optional<bool>{false};
+        };
+        const bool controllable = notRefused(row.reconnectSupported) ||
+                                  notRefused(row.disconnectSupported);
+        evidence.push_back({true, controllable, row.profileConnected, available, true});
     }
     statusOut = AggregateEndpointEvidence(evidence);
 }
@@ -667,15 +739,6 @@ public:
             return Failure::Unreadable;
         }
 
-        for (const auto &row : endpoints.rows) {
-            const bool targeted =
-                (row.profile == Profile::A2DP && (plan.connectA2DP || plan.disconnectA2DP)) ||
-                (row.profile == Profile::HFP && (plan.connectHFP || plan.disconnectHFP));
-            if (targeted && !row.readable) {
-                return Failure::Unreadable;
-            }
-        }
-
         int sent{};
         int rejected{};
         std::set<std::wstring> done;
@@ -707,7 +770,7 @@ public:
             }
             const ULONG propertyId = wantConnect ? kOneShotReconnectId : kOneShotDisconnectId;
             const auto supported = wantConnect ? row.reconnectSupported : row.disconnectSupported;
-            if (supported != std::optional<bool>{true}) {
+            if (supported == std::optional<bool>{false}) {
                 ++rejected;
                 continue;
             }
@@ -734,7 +797,7 @@ public:
                 continue;
             }
             auto *rawKsControl = ksControl.operator->();
-            if (!SupportsOneShot(*rawKsControl, propertyId)) {
+            if (SupportsOneShot(*rawKsControl, propertyId) == std::optional<bool>{false}) {
                 ++rejected;
                 continue;
             }

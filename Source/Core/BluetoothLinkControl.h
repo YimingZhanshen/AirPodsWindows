@@ -116,7 +116,7 @@ struct EndpointEvidence {
     bool controllable{};
     std::optional<bool> connected;
     bool available{true}; // disabled/unknown MMDevice states are never reconnect targets
-    bool readable{true};  // false when filter/state/one-shot support evidence could not be read
+    bool readable{true};  // false when filter or state evidence could not be read
 };
 
 inline ServiceStatus AggregateEndpointEvidence(std::span<const EndpointEvidence> evidence)
