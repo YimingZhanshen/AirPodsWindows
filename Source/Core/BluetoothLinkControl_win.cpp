@@ -29,6 +29,7 @@
 #include <bthsdpdef.h>
 #include <bluetoothapis.h>
 #include <cfgmgr32.h>
+#include <devicetopology.h> // IKsControl; the SDK defines it here, not in ksproxy.h
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
