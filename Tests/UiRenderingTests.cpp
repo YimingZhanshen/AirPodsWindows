@@ -3,6 +3,7 @@
 #include <optional>
 #include <vector>
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -796,6 +797,32 @@ private Q_SLOTS:
             Core::Settings::GetCurrent().adaptive_noise_level,
             Core::AAP::kAdaptiveNoiseLevelDefault);
         QCOMPARE(slider->value(), int{Core::AAP::kAdaptiveNoiseLevelDefault});
+    }
+
+    // The shared combo view style is transparent and only configured popups draw a surface.
+    // A missed ConfigureComboBoxPopup call shows a bare dark popup, so every combo in the
+    // window is checked, not just the one a report happened to hit.
+    void SettingsWindowComboPopupsUsePopupSurface()
+    {
+        Core::QuickConnect::Controller quickConnect{
+            std::make_shared<Core::QuickConnect::NullBackend>()};
+        Gui::SettingsWindow settings{[] { return 0; }, quickConnect};
+
+        const auto combos = settings.findChildren<QComboBox *>();
+        QVERIFY(!combos.isEmpty());
+        for (auto *combo : combos) {
+            auto *popup = combo->view()->window();
+            QVERIFY2(popup != nullptr, qPrintable(combo->objectName()));
+            QVERIFY2(
+                popup->objectName() == QStringLiteral("apdComboPopup"),
+                qPrintable(combo->objectName()));
+            QVERIFY2(
+                popup->testAttribute(Qt::WA_TranslucentBackground),
+                qPrintable(combo->objectName()));
+            QVERIFY2(
+                popup->property(Gui::Theme::Manager::kSkipDwmProperty).toBool(),
+                qPrintable(combo->objectName()));
+        }
     }
 
     void HeadTrackingCardRendersQueuedRecordsAndSettingsToggle()

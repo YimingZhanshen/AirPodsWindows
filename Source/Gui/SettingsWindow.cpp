@@ -213,6 +213,7 @@ SettingsWindow::SettingsWindow(
     ConfigureComboBoxPopup(_ui.cbAppearanceMode);
     ConfigureComboBoxPopup(_ui.cbTrayQuickConnectDevice);
     ConfigureComboBoxPopup(_ui.cbEarDetectSensitivity);
+    ConfigureComboBoxPopup(_ui.cbNoiseControlMode);
     _ui.lbEarDetectSensitivity->setBuddy(_ui.cbEarDetectSensitivity);
     _ui.cbEarDetectSensitivity->setAccessibleName(_ui.lbEarDetectSensitivity->text());
     _ui.lbAppearance->setBuddy(_ui.cbAppearanceMode);
