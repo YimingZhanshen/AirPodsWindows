@@ -148,7 +148,12 @@ std::optional<ReleaseInfo> ParseSingleReleaseResponse(const std::string &text)
         else {
             changeLog = ParseChangeLog(body);
             if (changeLog.isEmpty()) {
-                LOG(Warn, "ParseSRResponse: Find change log block failed. body: {}", body);
+                // The whole release body can be tens of kilobytes and this runs
+                // on every periodic check; log enough to diagnose the format
+                // drift without copying the payload into the log each hour.
+                LOG(Warn,
+                    "ParseSRResponse: Find change log block failed. body length: {}, head: {}",
+                    body.size(), body.left(200));
             }
         }
 

@@ -19,8 +19,10 @@
 #include "Logger.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <spdlog/sinks/sink.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/pattern_formatter.h>
 
@@ -50,12 +52,26 @@ bool Initialize(bool enableTrace)
 #endif
 
     try {
-        const auto logFilePath = GetLogFilePath().absolutePath().toStdWString();
+        const auto logFilePathQt = GetLogFilePath().absolutePath();
+        const auto logFilePath = logFilePathQt.toStdWString();
+
+        // The log used to grow without bound across sessions. A file left by a
+        // previous version can already be arbitrarily large; start fresh
+        // instead of rotating it into a backup.
+        constexpr qint64 kMaxInheritedLogSize = 10 * 1024 * 1024;
+        if (QFileInfo{logFilePathQt}.size() > kMaxInheritedLogSize) {
+            QFile::remove(logFilePathQt);
+        }
+
+        // Rotate at 2 MB and keep one backup so a long-running install stays
+        // within a few megabytes while diagnostics keep recent history.
+        constexpr size_t kRotatingMaxSize = 2 * 1024 * 1024;
+        constexpr size_t kRotatingMaxFiles = 2;
 
         // clang-format off
         auto logger = std::make_shared<spdlog::logger>(
             "Main", std::initializer_list<spdlog::sink_ptr>{
-                std::make_shared<spdlog::sinks::basic_file_sink_mt>(logFilePath, true),
+                std::make_shared<spdlog::sinks::rotating_file_sink_mt>(logFilePath, kRotatingMaxSize, kRotatingMaxFiles),
                 std::make_shared<spdlog::sinks::stdout_color_sink_mt>()
             }
         );
