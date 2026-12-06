@@ -56,11 +56,12 @@
 
 namespace Core::BluetoothLink {
 
-// Hard cap for one explicit connect/disconnect round trip. Classic Bluetooth
-// paging plus A2DP profile setup routinely runs past five seconds, so the
-// budget is generous; the tray reports TimedOut past it and the worker thread
-// observes the same budget.
-inline constexpr std::chrono::milliseconds kLinkDeadline{15'000};
+// Hard cap for one explicit connect/disconnect round trip. A one-shot
+// reconnect is accepted immediately, but the classic page itself can take a
+// long time: on real hardware a reconnect measured ~21 s from request to the
+// A2DP endpoint turning ACTIVE. The budget covers that with margin; the tray
+// reports TimedOut past it and the worker thread observes the same budget.
+inline constexpr std::chrono::milliseconds kLinkDeadline{30'000};
 inline constexpr std::chrono::milliseconds kLinkPollInterval{200};
 
 enum class Service : uint8_t { A2DP, HFP };
