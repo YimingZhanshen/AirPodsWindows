@@ -555,7 +555,16 @@ void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
         if (foreground != nullptr) {
             DWORD foregroundPid{};
             GetWindowThreadProcessId(foreground, &foregroundPid);
-            if (foregroundPid != 0 && foregroundPid != GetCurrentProcessId()) {
+            // Shell windows (taskbar, Start, tray flyouts) live in explorer and
+            // some of them carry huge hit-test rects; the battery must stay put
+            // while the user operates the taskbar.
+            DWORD shellPid{};
+            if (const HWND shellWindow = GetShellWindow(); shellWindow != nullptr) {
+                GetWindowThreadProcessId(shellWindow, &shellPid);
+            }
+            if (foregroundPid != 0 && foregroundPid != GetCurrentProcessId() &&
+                foregroundPid != shellPid)
+            {
                 RECT foregroundRect{};
                 if (GetWindowRect(foreground, &foregroundRect)) {
                     const QRect windowRect{

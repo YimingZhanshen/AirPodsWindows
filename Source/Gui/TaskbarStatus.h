@@ -138,7 +138,9 @@ private:
     constexpr static inline auto kFixedHeight{40}; // for vertical taskbar
 
     constexpr static inline auto kInitialUpdateInterval{100ms};
-    constexpr static inline auto kIdleUpdateInterval{2s};
+    // Re-assert the topmost overlay quickly: clicking the taskbar or a flyout
+    // raises shell windows above it, and a slow tick leaves a visible gap.
+    constexpr static inline auto kIdleUpdateInterval{500ms};
 
     Ui::TaskbarStatus _ui;
     Helper::Sides<MiniIcon *> _icon = {new MiniIcon{this}, new MiniIcon{this}};
