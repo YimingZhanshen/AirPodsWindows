@@ -596,9 +596,9 @@ void Controller::ResolveLinkTimedOut()
         return;
     }
 
-    // The UI budget is five seconds even when the worker is stuck inside an
-    // uninterruptible driver call. Retire the generation first so the worker
-    // can post nothing for this attempt, then release its poll sleep.
+    // The UI budget matches the worker budget even when the worker is stuck
+    // inside an uninterruptible driver call. Retire the generation first so the
+    // worker can post nothing for this attempt, then release its poll sleep.
     ++_linkGeneration;
     _linkRunning = false;
     _linkDisconnectRequested = false;

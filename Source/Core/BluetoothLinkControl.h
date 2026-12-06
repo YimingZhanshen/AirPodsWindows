@@ -22,8 +22,8 @@
 //
 // The tray "connect / disconnect" entry needs one narrow capability: toggle
 // the A2DP/HFP audio services of the bound classic-Bluetooth device and prove
-// the radio actually moved, within five seconds. This header owns the Qt-free,
-// hardware-free policy around that operation:
+// the radio actually moved, within a bounded budget. This header owns the
+// Qt-free, hardware-free policy around that operation:
 //
 //  * `BuildPlan` validates the service state before touching anything. A
 //    profile the device does not expose, or that the user disabled, is never
@@ -56,9 +56,11 @@
 
 namespace Core::BluetoothLink {
 
-// Hard cap for one explicit connect/disconnect round trip. The tray reports
-// TimedOut past it; the worker thread observes the same budget.
-inline constexpr std::chrono::milliseconds kLinkDeadline{5'000};
+// Hard cap for one explicit connect/disconnect round trip. Classic Bluetooth
+// paging plus A2DP profile setup routinely runs past five seconds, so the
+// budget is generous; the tray reports TimedOut past it and the worker thread
+// observes the same budget.
+inline constexpr std::chrono::milliseconds kLinkDeadline{15'000};
 inline constexpr std::chrono::milliseconds kLinkPollInterval{200};
 
 enum class Service : uint8_t { A2DP, HFP };
@@ -134,7 +136,7 @@ inline ServiceStatus AggregateEndpointEvidence(std::span<const EndpointEvidence>
 struct DeviceLinkState {
     bool deviceKnown{false};   // paired/remembered on a local radio (bthprops)
     bool linkReadable{false};  // radio ACL read-back available
-    bool linkConnected{false}; // radio-level ACL state, only meaningful when readable
+    bool linkConnected{false}; // radio-level ACL state; diagnostic only - it can lag a live link
     ServiceStatus a2dp{ServiceStatus::Absent};
     ServiceStatus hfp{ServiceStatus::Absent};
 };
@@ -353,8 +355,11 @@ inline ActionPlan BuildPlan(const DeviceLinkState &state, bool connect)
         return status == ServiceStatus::Unknown || status == ServiceStatus::Disconnected ||
                status == ServiceStatus::Connected;
     };
-    const auto provenConnected = [&](ServiceStatus status) {
-        return status == ServiceStatus::Connected && state.linkReadable && state.linkConnected;
+    // Endpoint state is the link truth Windows itself presents (ACTIVE only
+    // while the profile link is up); the bthprops ACL bit is laggy enough to
+    // misclassify a live link, so it is not part of this decision.
+    const auto provenConnected = [](ServiceStatus status) {
+        return status == ServiceStatus::Connected;
     };
 
     if (connect) {
@@ -405,11 +410,13 @@ struct AttemptProgress {
     Failure failure{Failure::None};
 };
 
-// Pure: fold the freshest read-back into progress against the plan. An ACTIVE
-// endpoint alone is not evidence of a Bluetooth link (the driver keeps stale
-// endpoints around), so a connect is satisfied only with both validated jack
-// evidence and the ACL link up. A disconnect is satisfied only when every
-// touched profile reports explicit driver evidence that its link is down.
+// Pure: fold the freshest read-back into progress against the plan. A connect
+// is satisfied once a touched profile's endpoint reports Connected: that is the
+// state Windows presents for a live link, while the bthprops ACL bit lags the
+// real link long enough (especially right after a paging round) to turn a
+// successful connect into a spurious timeout. A disconnect is satisfied only
+// when every touched profile reports explicit driver evidence that its link is
+// down.
 inline AttemptProgress Evaluate(const ActionPlan &plan, const DeviceLinkState &latest, bool connect)
 {
     AttemptProgress progress;
@@ -429,7 +436,7 @@ inline AttemptProgress Evaluate(const ActionPlan &plan, const DeviceLinkState &l
     if (connect) {
         const bool touchedUp = (plan.connectA2DP && latest.a2dp == ServiceStatus::Connected) ||
                                (plan.connectHFP && latest.hfp == ServiceStatus::Connected);
-        if (touchedUp && latest.linkReadable && latest.linkConnected) {
+        if (touchedUp) {
             progress.evaluation = Evaluation::Satisfied;
         }
         return progress;
@@ -564,7 +571,7 @@ inline AttemptResult RunAttempt(
     }
 
     // Submission is not connection: keep reading the state back until it
-    // proves out, the device vanishes, or the five-second budget is spent.
+    // proves out, the device vanishes, or the link budget is spent.
     const auto end = now() + deadline;
     for (;;) {
         wait(pollInterval, stopToken);

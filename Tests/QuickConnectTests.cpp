@@ -268,7 +268,7 @@ private slots:
     void linkDisconnectSuppressesAutomaticReconnect();
     void manualQuickConnectLiftsSuppression();
     void linkServiceSwitchFailureIsReported();
-    void linkRequestHitsFiveSecondBudgetOnce();
+    void linkRequestHitsLinkBudgetOnce();
     void parkedLinkWorkerCannotPostAfterTimeout();
     void repeatedLinkClicksJoinSameDirectionAndOppositeRetires();
     void linkUnsupportedServiceIsNotGuessed();
@@ -710,9 +710,9 @@ void QuickConnectTests::controllerDetachesBackendOnDestruction()
 //////////////////////////////////////////////////
 // Explicit link control (blueprint 2.8)
 //
-// The five-second budget is the production constant; the tests inject a
-// shortened one and drive the real QTimer backstop rather than calling the
-// slot by hand, same contract as the resolve timer above.
+// The link budget is the production constant; the tests inject a shortened one
+// and drive the real QTimer backstop rather than calling the slot by hand, same
+// contract as the resolve timer above.
 //
 
 constexpr auto kTestLinkDeadline = 200ms;
@@ -775,6 +775,20 @@ void QuickConnectTests::linkPlanAndSuppressionArePure()
         MakeLinkState(true, BL::ServiceStatus::Connected, BL::ServiceStatus::Connected, true, true),
         true);
     QVERIFY(progress.evaluation == BL::Evaluation::Satisfied);
+
+    // Endpoint state is the link truth: a live endpoint decides the connect on
+    // its own. The radio ACL bit lags real links (it stayed false while the
+    // profile was already up), so it must not turn a proven connect into a
+    // pending attempt that eventually times out.
+    QVERIFY(
+        BL::BuildPlan(
+            MakeLinkState(true, BL::ServiceStatus::Connected, BL::ServiceStatus::Absent), true)
+            .decision == BL::Decision::AlreadySatisfied);
+    QVERIFY(
+        BL::Evaluate(
+            plan, MakeLinkState(true, BL::ServiceStatus::Connected, BL::ServiceStatus::Absent),
+            true)
+            .evaluation == BL::Evaluation::Satisfied);
 
     QVERIFY(BL::SuppressionFor(BL::Outcome::Disconnected) == std::optional<bool>{true});
     QVERIFY(BL::SuppressionFor(BL::Outcome::AlreadyDisconnected) == std::optional<bool>{true});
@@ -898,7 +912,7 @@ void QuickConnectTests::linkServiceSwitchFailureIsReported()
     QVERIFY(!controller.IsLinkConnected().has_value()); // no state was proven
 }
 
-void QuickConnectTests::linkRequestHitsFiveSecondBudgetOnce()
+void QuickConnectTests::linkRequestHitsLinkBudgetOnce()
 {
     using Outcome = Core::BluetoothLink::Outcome;
 

@@ -534,7 +534,11 @@ public:
             return state;
         }
 
-        const auto filters = CollectFilters(address, true, stopToken);
+        // Read-back only needs endpoint state; skip the per-filter KS capability
+        // probe. The poll runs every 200 ms for up to fifteen seconds, and a
+        // filter that dislikes activation must not make the whole read-back
+        // unreadable mid-attempt. Submit still probes before sending.
+        const auto filters = CollectFilters(address, false, stopToken);
         if (stopToken.stop_requested()) {
             return std::nullopt;
         }
