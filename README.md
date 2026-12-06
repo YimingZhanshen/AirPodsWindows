@@ -3,7 +3,7 @@
     <br>
     AirPodsWindows
 </h1>
-<p align="center">AirPods desktop user experience enhancement program - Full ANC control on Windows</p>
+<p align="center"><b>Free & open-source AirPods noise control for Windows</b><br>ANC · Transparency · Adaptive — plus everything AirPodsDesktop does</p>
 <p align="center">
     <a href="https://github.com/YimingZhanshen/AirPodsWindows/actions/workflows/windows.yml">
         <img src="https://github.com/YimingZhanshen/AirPodsWindows/actions/workflows/windows.yml/badge.svg"/>
