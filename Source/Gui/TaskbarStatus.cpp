@@ -290,6 +290,14 @@ bool TaskbarStatus::Enable()
         _updateTimer.start(kInitialUpdateInterval);
         show();
         UpdatePos(info, true);
+
+        // Own the overlay to the taskbar. While Start or Search is open the
+        // shell lifts its own windows into a band above normal topmost windows,
+        // and an owned window is lifted together with its owner, which keeps
+        // the battery visible over the taskbar.
+        SetWindowLongPtrW(
+            reinterpret_cast<HWND>(winId()), GWLP_HWNDPARENT,
+            reinterpret_cast<LONG_PTR>(info.hShellTrayWnd));
         return true;
     }
 
@@ -524,6 +532,15 @@ void TaskbarStatus::OnUpdateTimer()
         UpdatePos(info, true);
     }
     if (_topmostOverlay) {
+        // An explorer restart destroys the taskbar window. An owned window
+        // from another process survives that with its owner cleared, so
+        // re-attach to the new taskbar window when it comes back.
+        const auto hwnd = reinterpret_cast<HWND>(winId());
+        if (GetWindow(hwnd, GW_OWNER) != info.hShellTrayWnd) {
+            LOG(Info, "Taskbar overlay lost its owner, re-attaching to the taskbar");
+            SetWindowLongPtrW(
+                hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(info.hShellTrayWnd));
+        }
         UpdateOverlayVisibility(info);
     }
 }
@@ -535,6 +552,7 @@ void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
     }
 
     bool showOverlay = true;
+    const char *hideReason = "";
     QRect monitorRect;
     MONITORINFO monitorInfo{};
     monitorInfo.cbSize = sizeof(monitorInfo);
@@ -547,6 +565,7 @@ void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
         const QRect visiblePart = monitorRect.intersected(info.rectShellTrayWnd);
         if (visiblePart.isEmpty() || visiblePart.height() <= 2) {
             showOverlay = false;
+            hideReason = "the taskbar is not on screen";
         }
     }
 
@@ -574,9 +593,20 @@ void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
                     // must never float above it.
                     if (windowRect.contains(monitorRect)) {
                         showOverlay = false;
+                        hideReason = "a fullscreen window is in the foreground";
                     }
                 }
             }
+        }
+    }
+
+    if (showOverlay != _overlayShown) {
+        _overlayShown = showOverlay;
+        if (showOverlay) {
+            LOG(Info, "Taskbar overlay shown");
+        }
+        else {
+            LOG(Info, "Taskbar overlay hidden: {}", hideReason);
         }
     }
 

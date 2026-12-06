@@ -152,8 +152,10 @@ private:
     // Windows 11 draws the visible taskbar on a composition surface that sits
     // above every ReBarWindow32 child, so the classic reparented window is
     // occluded there. In that case the status window stays a top-level window
-    // pinned above the tray area instead.
+    // pinned above the tray area instead, owned by the taskbar so it rides the
+    // shell's own z-order band while Start or Search is open.
     bool _topmostOverlay{false};
+    bool _overlayShown{false};
     int _cachedLength{0};
     QTimer _updateTimer;
     std::optional<Core::AirPods::State> _airPodsState;
