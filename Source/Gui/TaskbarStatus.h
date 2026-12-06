@@ -34,7 +34,8 @@
 struct TaskBarInfo {
     bool isHorizontal;
     HWND hShellTrayWnd, hReBarWindow32, hMSTaskSwWClass;
-    QRect rectReBarWindow32, rectMSTaskSwWClass, rectMSTaskSwWClassForParent;
+    QRect rectShellTrayWnd, rectTrayNotifyWnd, rectReBarWindow32, rectMSTaskSwWClass,
+        rectMSTaskSwWClassForParent;
 };
 
 namespace Gui {
@@ -146,6 +147,11 @@ private:
     TaskbarStatusBehavior _behavior{TaskbarStatusBehavior::Disable};
     bool _isWin11OrGreater{false}, _isActuallyEnabled{false}, _isStateReady{false},
         _isFirstTimeout{false};
+    // Windows 11 draws the visible taskbar on a composition surface that sits
+    // above every ReBarWindow32 child, so the classic reparented window is
+    // occluded there. In that case the status window stays a top-level window
+    // pinned above the tray area instead.
+    bool _topmostOverlay{false};
     int _cachedLength{0};
     QTimer _updateTimer;
     std::optional<Core::AirPods::State> _airPodsState;
@@ -159,6 +165,7 @@ private:
     bool Enable();
     bool Disable();
     void UpdatePos(const TaskBarInfo &info, bool enable);
+    void UpdateOverlayVisibility(const TaskBarInfo &info);
     void Repaint();
 
     void OnUpdateTimer();

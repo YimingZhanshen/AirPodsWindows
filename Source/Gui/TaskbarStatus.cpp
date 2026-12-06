@@ -77,12 +77,17 @@ std::optional<TaskBarInfo> GetTaskBarInfo()
             break;
         }
 
-        RECT rectShellTrayWnd{}, rectReBarWindow32{}, rectMSTaskSwWClass{},
+        RECT rectShellTrayWnd{}, rectTrayNotifyWnd{}, rectReBarWindow32{}, rectMSTaskSwWClass{},
             rectMSTaskSwWClassForParent{};
 
         if (!GetWindowRect(hShellTrayWnd, &rectShellTrayWnd)) {
             LOG(Warn, "Failed to get the rect of window 'Shell_TrayWnd'.");
             break;
+        }
+
+        HWND hTrayNotifyWnd = FindWindowExW(hShellTrayWnd, nullptr, L"TrayNotifyWnd", nullptr);
+        if (hTrayNotifyWnd == nullptr || !GetWindowRect(hTrayNotifyWnd, &rectTrayNotifyWnd)) {
+            rectTrayNotifyWnd = RECT{};
         }
 
         if (!GetWindowRect(hReBarWindow32, &rectReBarWindow32)) {
@@ -112,6 +117,8 @@ std::optional<TaskBarInfo> GetTaskBarInfo()
             .hShellTrayWnd = hShellTrayWnd,
             .hReBarWindow32 = hReBarWindow32,
             .hMSTaskSwWClass = hMSTaskSwWClass,
+            .rectShellTrayWnd = RectToQRect(rectShellTrayWnd),
+            .rectTrayNotifyWnd = RectToQRect(rectTrayNotifyWnd),
             .rectReBarWindow32 = RectToQRect(rectReBarWindow32),
             .rectMSTaskSwWClass = RectToQRect(rectMSTaskSwWClass),
             .rectMSTaskSwWClassForParent = RectToQRect(rectMSTaskSwWClassForParent),
@@ -254,6 +261,38 @@ bool TaskbarStatus::Enable()
     }
     const auto &info = optInfo.value();
 
+    // Windows 11 renders the visible taskbar on a composition surface layered
+    // above every ReBarWindow32 child, so the classic reparented window is
+    // occluded there (visible, painted, never seen). Detect that taskbar and
+    // pin a top-level window above the tray instead.
+    _topmostOverlay = _isWin11OrGreater &&
+                      FindWindowExW(
+                          info.hShellTrayWnd, nullptr,
+                          L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr) != nullptr;
+    if (_topmostOverlay) {
+        const auto dpi = static_cast<int>(GetDpiForWindow(info.hShellTrayWnd));
+        // A top-level overlay needs the frameless shape the child window got
+        // from its parent; transparency without the flag leaves a native frame.
+        setWindowFlags(
+            windowFlags() | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
+            Qt::NoDropShadowWindowHint);
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        if (info.isHorizontal) {
+            setFixedSize(
+                kFixedWidth, TaskbarGeometry::NativeToLogical(info.rectShellTrayWnd.height(), dpi));
+        }
+        else {
+            setFixedSize(
+                TaskbarGeometry::NativeToLogical(info.rectShellTrayWnd.width(), dpi), kFixedHeight);
+        }
+        _isFirstTimeout = true;
+        _updateTimer.start(kInitialUpdateInterval);
+        show();
+        UpdatePos(info, true);
+        return true;
+    }
+
     winId(); // makes `windowHandle()` have a value
     windowHandle()->setParent(QWindow::fromWinId(reinterpret_cast<WId>(info.hReBarWindow32)));
     setAttribute(Qt::WA_TranslucentBackground);
@@ -266,6 +305,12 @@ bool TaskbarStatus::Enable()
 
 bool TaskbarStatus::Disable()
 {
+    if (_topmostOverlay) {
+        hide();
+        _updateTimer.stop();
+        return true;
+    }
+
     const auto optInfo = GetTaskBarInfo();
     if (!optInfo.has_value()) {
         LOG(Error, "Try to disable, but failed to `GetTaskBarInfo()`");
@@ -282,6 +327,42 @@ bool TaskbarStatus::Disable()
 void TaskbarStatus::UpdatePos(const TaskBarInfo &info, bool enable)
 {
     LOG(Trace, "The taskbar is '{}'", info.isHorizontal ? "horizontal" : "vertical");
+
+    if (_topmostOverlay) {
+        if (!enable) {
+            return;
+        }
+        const auto dpi = static_cast<int>(GetDpiForWindow(info.hShellTrayWnd));
+        const int margin = TaskbarGeometry::LogicalToNative(8, dpi);
+        const QRect &taskbarRect = info.rectShellTrayWnd;
+        int x{};
+        int y{};
+        int widthNative{};
+        int heightNative{};
+        if (info.isHorizontal) {
+            widthNative = TaskbarGeometry::LogicalToNative(kFixedWidth, dpi);
+            heightNative = taskbarRect.height();
+            const int anchor = info.rectTrayNotifyWnd.isValid()
+                                   ? info.rectTrayNotifyWnd.left()
+                                   : taskbarRect.left() + taskbarRect.width();
+            x = std::max(taskbarRect.left(), anchor - widthNative - margin);
+            y = taskbarRect.top();
+        }
+        else {
+            widthNative = taskbarRect.width();
+            heightNative = TaskbarGeometry::LogicalToNative(kFixedHeight, dpi);
+            const int anchor = info.rectTrayNotifyWnd.isValid()
+                                   ? info.rectTrayNotifyWnd.top()
+                                   : taskbarRect.top() + taskbarRect.height();
+            x = taskbarRect.left();
+            y = std::max(taskbarRect.top(), anchor - heightNative - margin);
+        }
+        SetWindowPos(
+            reinterpret_cast<HWND>(winId()), HWND_TOPMOST, x, y, widthNative, heightNative,
+            SWP_NOACTIVATE);
+        _cachedLength = info.isHorizontal ? taskbarRect.width() : taskbarRect.height();
+        return;
+    }
 
     const auto &rectMSTaskSwWClassForParent = info.rectMSTaskSwWClassForParent;
     const auto &rectReBarWindow32 = info.rectReBarWindow32;
@@ -411,12 +492,21 @@ void TaskbarStatus::OnUpdateTimer()
     const auto optInfo = GetTaskBarInfo();
     if (!optInfo.has_value()) {
         LOG(Trace, "Try to update, but failed to `GetTaskBarInfo()`");
+        if (_topmostOverlay && _isActuallyEnabled) {
+            // The shell is gone (restart/explorer restart): do not leave a
+            // stray window floating over the desktop.
+            ShowWindow(reinterpret_cast<HWND>(winId()), SW_HIDE);
+        }
         return;
     }
     const auto &info = optInfo.value();
 
-    bool taskbarResized = _cachedLength != (info.isHorizontal ? info.rectReBarWindow32.width()
-                                                              : info.rectReBarWindow32.height());
+    const auto currentLength =
+        _topmostOverlay
+            ? (info.isHorizontal ? info.rectShellTrayWnd.width() : info.rectShellTrayWnd.height())
+            : (info.isHorizontal ? info.rectReBarWindow32.width()
+                                 : info.rectReBarWindow32.height());
+    bool taskbarResized = _cachedLength != currentLength;
     bool needToUpdate = taskbarResized || _isFirstTimeout;
 
     // We update the position again at the second time after the window is displayed, because the
@@ -432,6 +522,63 @@ void TaskbarStatus::OnUpdateTimer()
 
     if (needToUpdate) {
         UpdatePos(info, true);
+    }
+    if (_topmostOverlay) {
+        UpdateOverlayVisibility(info);
+    }
+}
+
+void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
+{
+    if (!_isActuallyEnabled) {
+        return;
+    }
+
+    bool showOverlay = true;
+    QRect monitorRect;
+    MONITORINFO monitorInfo{};
+    monitorInfo.cbSize = sizeof(monitorInfo);
+    const HMONITOR monitor = MonitorFromWindow(info.hShellTrayWnd, MONITOR_DEFAULTTONEAREST);
+    if (GetMonitorInfoW(monitor, &monitorInfo)) {
+        monitorRect = QRect{
+            QPoint{monitorInfo.rcMonitor.left, monitorInfo.rcMonitor.top},
+            QPoint{monitorInfo.rcMonitor.right - 1, monitorInfo.rcMonitor.bottom - 1}};
+        // An auto-hide taskbar slides almost entirely off screen.
+        const QRect visiblePart = monitorRect.intersected(info.rectShellTrayWnd);
+        if (visiblePart.isEmpty() || visiblePart.height() <= 2) {
+            showOverlay = false;
+        }
+    }
+
+    if (showOverlay && !monitorRect.isNull()) {
+        const HWND foreground = GetForegroundWindow();
+        if (foreground != nullptr) {
+            DWORD foregroundPid{};
+            GetWindowThreadProcessId(foreground, &foregroundPid);
+            if (foregroundPid != 0 && foregroundPid != GetCurrentProcessId()) {
+                RECT foregroundRect{};
+                if (GetWindowRect(foreground, &foregroundRect)) {
+                    const QRect windowRect{
+                        QPoint{foregroundRect.left, foregroundRect.top},
+                        QPoint{foregroundRect.right - 1, foregroundRect.bottom - 1}};
+                    // A fullscreen app covers the whole monitor; the battery
+                    // must never float above it.
+                    if (windowRect.contains(monitorRect)) {
+                        showOverlay = false;
+                    }
+                }
+            }
+        }
+    }
+
+    const HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (showOverlay) {
+        SetWindowPos(
+            hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+    else {
+        ShowWindow(hwnd, SW_HIDE);
     }
 }
 
