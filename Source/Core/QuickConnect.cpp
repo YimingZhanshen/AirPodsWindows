@@ -410,6 +410,21 @@ Outcome Controller::OnEndpointStateChanged(const QString &id, bool connected)
 
 void Controller::OnDeviceConnectionChanged(bool connected)
 {
+    // The AAP session coming up while an explicit connect is still polling is
+    // proof the device is live; the audio endpoint flips later (measured ~20 s
+    // on real hardware), so waiting for it would keep the tray on "Connecting"
+    // and even time out after the user already saw the device connect.
+    if (connected && _linkRunning && !_linkDisconnectRequested) {
+        ++_linkGeneration;
+        _linkStop.request_stop();
+        // Retired generation first, then reuse the normal terminal path so
+        // suppression and signals stay identical to a confirmed connect.
+        FinishLink(
+            _linkGeneration,
+            {Core::BluetoothLink::Outcome::Connected, Core::BluetoothLink::Failure::None});
+        return;
+    }
+
     if (!_linkRunning && !_linkDisconnectRequested &&
         _lastLinkConnected != std::optional<bool>{connected})
     {

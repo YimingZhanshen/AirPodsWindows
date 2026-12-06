@@ -283,6 +283,7 @@ private slots:
     void timedOutLinkRetryDoesNotJoinBlockedWorker();
     void explicitDisconnectRetiresQuickConnectAndBlocksStaleConnected();
     void deviceConnectionSignalRefreshesCachedLinkState();
+    void deviceConnectionCompletesPendingLinkConnect();
     void rebindingRetiresInFlightLinkRequest();
     void rebindingResetsManagerSuppression();
 
@@ -1309,6 +1310,39 @@ void QuickConnectTests::deviceConnectionSignalRefreshesCachedLinkState()
     controller.OnEndpointStateChanged("{A}", true);
     controller.OnEndpointStateChanged("{other}", false);
     QCOMPARE(connectionSpy.count(), 3);
+}
+
+void QuickConnectTests::deviceConnectionCompletesPendingLinkConnect()
+{
+    using Outcome = Core::BluetoothLink::Outcome;
+
+    auto adapter = std::make_shared<FakeLinkAdapter>();
+    adapter->before = MakeLinkState(true, ServiceStatus::Disconnected, ServiceStatus::Absent);
+    adapter->parkQuery = true;
+    LinkParkReleaseGuard guard{adapter};
+    auto backend = MakeLinkBackend(adapter);
+    Controller controller{
+        backend, kTestResolveTimeout, Controller::kAutoRetryCooldown, 5'000ms, kTestLinkPoll};
+    controller.SetLinkAddress(0xAABBCCDDEEFFULL);
+    QSignalSpy spy{&controller, &Controller::LinkOutcomeChanged};
+
+    QVERIFY(controller.RequestLinkConnect() == Outcome::Started);
+    QTRY_VERIFY(adapter->parkedEntered.load());
+    QVERIFY(controller.IsLinkBusy());
+
+    // The device connection signal means the AirPods are live; the endpoint
+    // read-back lags behind that by many seconds, so the attempt must finish
+    // now instead of keeping the tray on "Connecting" and timing out later.
+    controller.OnDeviceConnectionChanged(true);
+    QCOMPARE(spy.count(), 1);
+    QVERIFY(LastLinkOutcome(spy) == Outcome::Connected);
+    QVERIFY(!controller.IsLinkBusy());
+    QVERIFY(controller.IsLinkConnected().value_or(false));
+    QVERIFY(!controller.IsLinkSuppressed());
+
+    adapter->parkQuery = false; // release the worker; its post is stale now
+    QTest::qWait(100);
+    QCOMPARE(spy.count(), 1); // exactly one terminal answer per request
 }
 
 void QuickConnectTests::rebindingResetsManagerSuppression()
