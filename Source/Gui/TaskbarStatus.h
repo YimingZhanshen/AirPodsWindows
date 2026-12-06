@@ -138,9 +138,9 @@ private:
     constexpr static inline auto kFixedHeight{40}; // for vertical taskbar
 
     constexpr static inline auto kInitialUpdateInterval{100ms};
-    // Re-assert the topmost overlay quickly: clicking the taskbar or a flyout
-    // raises shell windows above it, and a slow tick leaves a visible gap.
-    constexpr static inline auto kIdleUpdateInterval{500ms};
+    // Keep the overlay re-asserted on a short cadence: an owned window that
+    // the shell hid during a band transition must come back quickly.
+    constexpr static inline auto kIdleUpdateInterval{250ms};
 
     Ui::TaskbarStatus _ui;
     Helper::Sides<MiniIcon *> _icon = {new MiniIcon{this}, new MiniIcon{this}};
@@ -156,6 +156,8 @@ private:
     // shell's own z-order band while Start or Search is open.
     bool _topmostOverlay{false};
     bool _overlayShown{false};
+    int _ownerAttachMisses{0};
+    int _recreateBackoffTicks{0};
     int _cachedLength{0};
     QTimer _updateTimer;
     std::optional<Core::AirPods::State> _airPodsState;
@@ -168,6 +170,8 @@ private:
     void UpdateVisible();
     bool Enable();
     bool Disable();
+    void AttachOverlayOwner(HWND hShellTrayWnd);
+    void RecreateOverlayWindow(const TaskBarInfo &info);
     void UpdatePos(const TaskBarInfo &info, bool enable);
     void UpdateOverlayVisibility(const TaskBarInfo &info);
     void Repaint();

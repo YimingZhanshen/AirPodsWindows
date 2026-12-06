@@ -21,9 +21,30 @@
 
 #include <QWindow>
 #include <QApplication>
+#include <QStringList>
 
 #include "../Core/OS/Windows.h"
 #include "Theme.h"
+
+namespace {
+
+// Start, search, the widgets dashboard and the flyouts live in their own
+// processes; their host windows can span the whole monitor even though they
+// only draw a corner panel, so they must never count as a fullscreen app.
+bool IsShellExperienceHost(const std::optional<std::wstring> &processName)
+{
+    if (!processName.has_value()) {
+        return false;
+    }
+    static const QStringList kHosts = {
+        "explorer.exe",      "StartMenuExperienceHost.exe",
+        "SearchHost.exe",    "ShellExperienceHost.exe",
+        "TextInputHost.exe", "Widgets.exe",
+    };
+    return kHosts.contains(QString::fromStdWString(processName.value()), Qt::CaseInsensitive);
+}
+
+} // namespace
 
 //
 // Windows 10
@@ -290,14 +311,7 @@ bool TaskbarStatus::Enable()
         _updateTimer.start(kInitialUpdateInterval);
         show();
         UpdatePos(info, true);
-
-        // Own the overlay to the taskbar. While Start or Search is open the
-        // shell lifts its own windows into a band above normal topmost windows,
-        // and an owned window is lifted together with its owner, which keeps
-        // the battery visible over the taskbar.
-        SetWindowLongPtrW(
-            reinterpret_cast<HWND>(winId()), GWLP_HWNDPARENT,
-            reinterpret_cast<LONG_PTR>(info.hShellTrayWnd));
+        AttachOverlayOwner(info.hShellTrayWnd);
         return true;
     }
 
@@ -330,6 +344,32 @@ bool TaskbarStatus::Disable()
     _updateTimer.stop();
     UpdatePos(info, false);
     return true;
+}
+
+void TaskbarStatus::AttachOverlayOwner(HWND hShellTrayWnd)
+{
+    // While Start or Search is open the shell lifts its own windows into a
+    // band above normal topmost windows; an owned window is lifted together
+    // with its owner, which keeps the battery visible over the taskbar.
+    SetWindowLongPtrW(
+        reinterpret_cast<HWND>(winId()), GWLP_HWNDPARENT,
+        reinterpret_cast<LONG_PTR>(hShellTrayWnd));
+}
+
+void TaskbarStatus::RecreateOverlayWindow(const TaskBarInfo &info)
+{
+    hide();
+    // Changing the window type is the reliable way to force Qt to drop its
+    // native window; the following winId() creates a fresh one, which accepts
+    // the owner assignment again.
+    const auto flags = windowFlags();
+    setWindowFlags((flags & ~Qt::WindowType_Mask) | Qt::Window);
+    setWindowFlags(flags);
+    winId();
+    AttachOverlayOwner(info.hShellTrayWnd);
+    UpdatePos(info, true);
+    show();
+    AttachOverlayOwner(info.hShellTrayWnd);
 }
 
 void TaskbarStatus::UpdatePos(const TaskBarInfo &info, bool enable)
@@ -532,14 +572,30 @@ void TaskbarStatus::OnUpdateTimer()
         UpdatePos(info, true);
     }
     if (_topmostOverlay) {
-        // An explorer restart destroys the taskbar window. An owned window
-        // from another process survives that with its owner cleared, so
-        // re-attach to the new taskbar window when it comes back.
+        // The overlay rides the shell's z-order band only while it stays owned
+        // by the taskbar. Qt and the shell can drop that ownership, and an
+        // aged layered window then refuses the owner assignment
+        // (ERROR_INVALID_PARAMETER), so a window recreate is the way back.
         const auto hwnd = reinterpret_cast<HWND>(winId());
         if (GetWindow(hwnd, GW_OWNER) != info.hShellTrayWnd) {
-            LOG(Info, "Taskbar overlay lost its owner, re-attaching to the taskbar");
-            SetWindowLongPtrW(
-                hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(info.hShellTrayWnd));
+            AttachOverlayOwner(info.hShellTrayWnd);
+            if (GetWindow(hwnd, GW_OWNER) != info.hShellTrayWnd) {
+                if (_recreateBackoffTicks > 0) {
+                    --_recreateBackoffTicks;
+                }
+                else if (++_ownerAttachMisses >= 2) {
+                    _ownerAttachMisses = 0;
+                    _recreateBackoffTicks = 8;
+                    LOG(Info, "Taskbar overlay lost its taskbar owner; recreating the window");
+                    RecreateOverlayWindow(info);
+                }
+            }
+            else {
+                _ownerAttachMisses = 0;
+            }
+        }
+        else {
+            _ownerAttachMisses = 0;
         }
         UpdateOverlayVisibility(info);
     }
@@ -582,7 +638,8 @@ void TaskbarStatus::UpdateOverlayVisibility(const TaskBarInfo &info)
                 GetWindowThreadProcessId(shellWindow, &shellPid);
             }
             if (foregroundPid != 0 && foregroundPid != GetCurrentProcessId() &&
-                foregroundPid != shellPid)
+                foregroundPid != shellPid &&
+                !IsShellExperienceHost(Core::OS::Windows::Process::GetNameById(foregroundPid)))
             {
                 RECT foregroundRect{};
                 if (GetWindowRect(foreground, &foregroundRect)) {
